@@ -18,5 +18,7 @@ public enum AuditAction {
     CREATED,
     UPDATED,
     DELETED,
-    RESTORED
+    RESTORED,
+    TICKET_ISSUED,
+    TICKET_EMAIL_RESENT
 }
