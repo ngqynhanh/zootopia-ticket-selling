@@ -1,8 +1,12 @@
 package com.zoopass.verification;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,9 +28,25 @@ public class GroupBookingLookup {
     }
 
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
 
-    public GroupBookingLookup(JdbcTemplate jdbc) {
+    public GroupBookingLookup(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc) {
         this.jdbc = jdbc;
+        this.namedJdbc = namedJdbc;
+    }
+
+    /** Organization names of several bookings in one query (for a page of the review queue). */
+    public Map<Long, String> organizationNames(Collection<Long> groupBookingIds) {
+        if (groupBookingIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        namedJdbc.query("SELECT id, organization_name FROM group_bookings WHERE id IN (:ids)",
+                Map.of("ids", groupBookingIds),
+                rs -> {
+                    names.put(rs.getLong(1), rs.getString(2));
+                });
+        return names;
     }
 
     public Optional<BookingInfo> find(Long groupBookingId) {
