@@ -18,5 +18,7 @@ public enum AuditAction {
     CREATED,
     UPDATED,
     DELETED,
-    RESTORED
+    RESTORED,
+    DOCUMENT_UPLOADED,
+    DOCUMENT_DELETED
 }
