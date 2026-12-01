@@ -68,6 +68,7 @@ Integration tests run against a real embedded PostgreSQL, the same database engi
 | `REFRESH_COOKIE_SECURE` / `REFRESH_COOKIE_SAME_SITE` | `false` / `Lax` (prod: `true`) | Use `true` / `None` when frontend and API are on different domains |
 | `SPRING_MAIL_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD` | – | SMTP; when unset, emails go to the log |
 | `MAIL_FROM` | `ZooPass <no-reply@zoopass.test>` | Sender address |
+| `UPLOAD_DIR` | `uploads` (Docker: `/app/uploads` volume) | Where proof documents are stored; never served publicly |
 | `PORT` | `8080` | HTTP port (Render/Railway set it) |
 | `LOG_FILE` | `logs/zoopass.log` | Rolling log file (daily / 10 MB, 14 days) |
 
@@ -83,6 +84,8 @@ com.zoopass
 ├── setting/       SystemSetting: runtime business parameters
 ├── audit/         AuditLog: who did what, admin search API
 ├── notification/  EmailService (SMTP, or log in development)
+├── storage/       FileStorage (local disk), UploadValidator (magic bytes, 5 MB)
+├── verification/  proof-document upload / download, staff review queue, VerificationReviewedEvent
 └── common/
     ├── entity/      BaseEntity (id + audit columns), SoftDeletableEntity
     ├── exception/   ApiError, ErrorCode, ApiException + subclasses, GlobalExceptionHandler

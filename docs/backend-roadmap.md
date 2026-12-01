@@ -50,7 +50,7 @@ git checkout e06fc07 -- <path>
 | 1 | Orders: individual order with server-side pricing; date rules (up to 30 days ahead, same-day sales until 17:30); infant needs an adult ticket; tours need at least 6 tickets | Đoàn Hiển Long | `feature/orders` |
 | 2 | Group booking: pricing strategy per group category; guides = ceil(visitors / 50); 30% deposit | Đoàn Hiển Long | `feature/group-booking` |
 | 3 | Order state machine (valid transitions only, history in the audit log) | Đoàn Hiển Long | `feature/order-state` |
-| 4 | Proof-document upload (type/size/magic-byte checks) and the Staff review queue | Nguyễn Quỳnh Anh | `feature/upload-review` |
+| 4 | ✅ Proof-document upload (type/size/magic-byte checks) and the Staff review queue | Nguyễn Quỳnh Anh | `feature/upload-review` |
 | 5 | QR e-ticket generation (one QR per transaction, 4 people per scan, valid 30 days) | Nguyễn Quỳnh Anh | `feature/e-ticket` |
 
 **Contracts between the two backend developers.** Tasks 4–5 run in parallel with 1–3. They meet only at

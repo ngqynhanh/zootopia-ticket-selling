@@ -30,7 +30,7 @@ Every list returns:
 
 `from` and `to` are for the "Showing 21–40 of 156 results" line.
 
-## Endpoints (week 2)
+## Endpoints
 
 | Method | Path | Access | Description |
 |---|---|---|---|
@@ -59,6 +59,22 @@ Every list returns:
 | GET | `/combos?q=&active=&minPrice=&maxPrice=&maxDuration=&groupSize=&age=` | Public | Search combos |
 | GET, POST, PUT, DELETE, PATCH restore | `/combos…` | As ticket types | Combo CRUD |
 | GET | `/settings/public` | Public | Opening hours, sales cut-off, group size, deposit % |
+| POST | `/group-bookings/{id}/documents` | Booking owner | Multipart `file` (JPG/PNG/WEBP/PDF ≤ 5 MB, checked by content) + `documentType`; only before the order is decided; max 10 per booking |
+| GET | `/group-bookings/{id}/documents` | Owner, Staff+ | Documents of a booking |
+| GET | `/verifications/{id}` | Owner, Staff+ | Document details |
+| GET | `/verifications/{id}/file` | Owner, Staff+ | The file itself (inline, `Cache-Control: no-store`) |
+| DELETE | `/verifications/{id}` | Uploader | Only while still pending |
+| GET | `/verifications?status=&documentType=&groupBookingId=&uploadedBy=&from=&to=` | Staff, Manager, Admin | Review queue (default: pending, oldest first) with organization name |
+| PATCH | `/verifications/{id}/review` | Staff, Manager, Admin | `{approved, note}`; note required to reject; not on your own upload |
+
+## Proof-document review → booking status
+
+After a review, the backend publishes `VerificationReviewedEvent(verificationId, groupBookingId, orderId,
+approved, note, reviewerId)`. The group-booking module uses it to update the booking's verification status
+and the order (`PENDING_VERIFICATION → APPROVED / REJECTED`). Clients see the result on the order.
+
+Valid `documentType` values: `CONFIRMATION_LETTER`, `BENEFICIARY_LIST`, `MERIT_CERTIFICATE`, `ID_CARD`,
+`PORTRAIT_PHOTO`, `OTHER`.
 
 ## Errors
 
