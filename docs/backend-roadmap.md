@@ -1,9 +1,9 @@
 # Backend roadmap
 
-From week 2 on, one member (Nguyễn Quỳnh Anh) owns the backend for the rest of the project, so there are no
-more weekly BE/FE swaps. This file says what the backend has and what comes next. Commit `e06fc07`
-("first commit") still holds drafts of later SQL blocks. Restore one with the command below, then
-**read, adapt and test it** before committing:
+Backend: Nguyễn Quỳnh Anh, joined in week 3 by Đoàn Hiển Long. Frontend: Nguyễn Ngọc Phương Như.
+This file says what the backend has and what comes next. Commit `e06fc07` ("first commit") still holds
+drafts of later SQL blocks. Restore one with the command below, then **read, adapt and test it**
+before committing:
 
 ```bash
 git checkout e06fc07 -- <path>
@@ -43,20 +43,31 @@ git checkout e06fc07 -- <path>
 - [x] Dev profile seeds `admin@ / manager@ / staff@ / customer@zoopass.test`.
 - [x] 56 automated tests (embedded PostgreSQL).
 
-## Week 3 – Business logic (next)
+## Week 3 – Business logic (in progress)
 
-- Orders:
-  - individual ticket order with server-side pricing;
-  - date rules: up to 30 days ahead, same-day sales until 17:30;
-  - infant tickets need an adult ticket;
-  - tours need at least 6 tickets.
-- Group booking:
-  - pricing strategy per group category;
-  - guides = ceil(visitors / 50);
-  - 30% deposit.
-- Order state machine (valid transitions only, history in the audit log).
-- Proof-document upload (type/size/magic-byte checks) and the Staff review queue.
-- QR e-ticket generation (one QR per transaction, 4 people per scan, valid 30 days).
+| # | Task | Owner | Branch |
+|---|---|---|---|
+| 1 | Orders: individual order with server-side pricing; date rules (up to 30 days ahead, same-day sales until 17:30); infant needs an adult ticket; tours need at least 6 tickets | Đoàn Hiển Long | `feature/orders` |
+| 2 | Group booking: pricing strategy per group category; guides = ceil(visitors / 50); 30% deposit | Đoàn Hiển Long | `feature/group-booking` |
+| 3 | Order state machine (valid transitions only, history in the audit log) | Đoàn Hiển Long | `feature/order-state` |
+| 4 | Proof-document upload (type/size/magic-byte checks) and the Staff review queue | Nguyễn Quỳnh Anh | `feature/upload-review` |
+| 5 | QR e-ticket generation (one QR per transaction, 4 people per scan, valid 30 days) | Nguyễn Quỳnh Anh | `feature/e-ticket` |
+
+**Contracts between the two backend developers.** Tasks 4–5 run in parallel with 1–3. They meet only at
+these points:
+
+- **Entities:** `Order`, `OrderItem`, `GroupBooking` and the `OrderStatus` enum are written by task 1–2
+  only. Tasks 4–5 do not map these tables. Where they need data from them (e.g. "who owns this group
+  booking?"), they use read-only SQL queries.
+- **Review → booking status (task 4 → 2/3):** when staff review a document, `VerificationService`
+  publishes `VerificationReviewedEvent(verificationId, groupBookingId, orderId, approved, note, reviewerId)`.
+  The group-booking code listens with `@EventListener`. It decides the booking's `verification_status`
+  (e.g. approved when all documents are approved) and the order transition
+  `PENDING_VERIFICATION → APPROVED / REJECTED`.
+- **Payment → e-ticket (task 3 → 5):** when an order becomes `PAID` (individual) or `CONFIRMED`
+  (group), the state machine calls `TicketService.issueTickets(Long orderId)`.
+- **Flyway versions:** V4 is reserved for tasks 1–3 and V5 for tasks 4–5. Ask before taking another number.
+- Each task is merged through a pull request that the other backend developer reviews.
 
 ## Week 4 – Search & advanced features
 
