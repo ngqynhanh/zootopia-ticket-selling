@@ -8,6 +8,8 @@ backend/target/
 *.class
 *.log
 logs/
+# Uploaded files (local storage of proof documents)
+uploads/
 
 # Node / Vite
 node_modules/

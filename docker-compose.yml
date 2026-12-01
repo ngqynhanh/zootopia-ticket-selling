@@ -44,6 +44,7 @@ services:
       - "8080:8080"
     volumes:
       - backend-logs:/app/logs
+      - backend-uploads:/app/uploads
 
   # frontend:
   #   Added when the React app is moved into ./frontend.
@@ -51,3 +52,4 @@ services:
 volumes:
   db-data:
   backend-logs:
+  backend-uploads:

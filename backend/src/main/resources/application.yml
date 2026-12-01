@@ -67,6 +67,9 @@ app:
     bcrypt-strength: 10
     login-max-failures: 5
     login-lock-duration: 15m
+  storage:
+    # Uploaded proof documents. Relative paths are resolved against the working directory.
+    upload-dir: ${UPLOAD_DIR:uploads}
 
 management:
   endpoints:
