@@ -7,10 +7,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Test double: keeps sent emails in memory so tests can read verification / reset links. */
+/** Test double: keeps sent emails in memory so tests can read links, tokens and attachments. */
 public class CapturingEmailService implements EmailService {
 
-    public record Sent(String to, String subject, String body) {
+    public record Sent(String to, String subject, String body, List<Attachment> attachments) {
     }
 
     private static final Pattern TOKEN = Pattern.compile("token=([A-Za-z0-9_-]+)");
@@ -18,8 +18,8 @@ public class CapturingEmailService implements EmailService {
     private final List<Sent> sent = new CopyOnWriteArrayList<>();
 
     @Override
-    public void send(String to, String subject, String body) {
-        sent.add(new Sent(to, subject, body));
+    public void send(String to, String subject, String body, List<Attachment> attachments) {
+        sent.add(new Sent(to, subject, body, List.copyOf(attachments)));
     }
 
     public List<Sent> to(String email) {
