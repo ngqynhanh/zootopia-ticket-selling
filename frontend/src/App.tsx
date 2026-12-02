@@ -2,7 +2,12 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider } from './context/AuthContext';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -51,7 +56,7 @@ function App() {
               element={
                 <PagePlaceholder
                   title="Bảng giá vé"
-                  description="Danh sách vé cổng và dịch vụ tham quan sẽ được kết nối API ở bước kế tiếp."
+                  description="Danh sách vé cổng và dịch vụ tham quan sẽ được kết nối API ở nhánh tiếp theo."
                 />
               }
             />
@@ -73,33 +78,20 @@ function App() {
                 />
               }
             />
+
+            {/* Auth Routes */}
             <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/register"
-              element={
-                <PagePlaceholder
-                  title="Đăng ký tài khoản"
-                  description="Quy trình đăng ký 3 bước xác thực email sẽ được triển khai ở Commit 4."
-                />
-              }
-            />
-            <Route
-              path="/forgot-password"
-              element={
-                <PagePlaceholder
-                  title="Quên mật khẩu"
-                  description="Tính năng khôi phục mật khẩu sẽ được triển khai ở Commit 4."
-                />
-              }
-            />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+            {/* Protected Routes */}
             <Route
               path="/profile"
               element={
                 <ProtectedRoute>
-                  <PagePlaceholder
-                    title="Hồ sơ cá nhân"
-                    description="Trang thông tin tài khoản (chỉ dành cho người dùng đã đăng nhập)."
-                  />
+                  <ProfilePage />
                 </ProtectedRoute>
               }
             />
