@@ -2,6 +2,7 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider } from './context/AuthContext';
+import { LoginPage } from './pages/LoginPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -72,15 +73,7 @@ function App() {
                 />
               }
             />
-            <Route
-              path="/login"
-              element={
-                <PagePlaceholder
-                  title="Đăng nhập"
-                  description="Biểu mẫu đăng nhập JWT sẽ được triển khai ở Commit 3."
-                />
-              }
-            />
+            <Route path="/login" element={<LoginPage />} />
             <Route
               path="/register"
               element={
@@ -91,12 +84,32 @@ function App() {
               }
             />
             <Route
+              path="/forgot-password"
+              element={
+                <PagePlaceholder
+                  title="Quên mật khẩu"
+                  description="Tính năng khôi phục mật khẩu sẽ được triển khai ở Commit 4."
+                />
+              }
+            />
+            <Route
               path="/profile"
               element={
                 <ProtectedRoute>
                   <PagePlaceholder
                     title="Hồ sơ cá nhân"
                     description="Trang thông tin tài khoản (chỉ dành cho người dùng đã đăng nhập)."
+                  />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/staff"
+              element={
+                <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
+                  <PagePlaceholder
+                    title="Khu vực Nhân viên (Staff)"
+                    description="Hàng đợi duyệt minh chứng vé đoàn và soát vé check-in."
                   />
                 </ProtectedRoute>
               }
