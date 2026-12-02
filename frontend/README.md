@@ -1,3 +1,17 @@
+# ZooPass Frontend
+
+Giao diện web cho hệ thống đặt vé trực tuyến & lên kế hoạch tham quan sở thú (React 19 + TypeScript + Vite + Tailwind CSS).
+
+## Yêu cầu môi trường
+- Node.js >= 18 và npm >= 9
+- Backend Spring Boot đang chạy tại `http://localhost:8080`
+
+## Cài đặt & Chạy local
+1. Di chuyển vào thư mục frontend và cài đặt thư viện:
+   ```bash
+   cd frontend
+   npm install
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
