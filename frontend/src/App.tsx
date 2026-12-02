@@ -8,6 +8,8 @@ import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { CombosPage } from './pages/CombosPage';
+import { TicketsPage } from './pages/TicketsPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -51,24 +53,8 @@ function App() {
                 />
               }
             />
-            <Route
-              path="/tickets"
-              element={
-                <PagePlaceholder
-                  title="Bảng giá vé"
-                  description="Danh sách vé cổng và dịch vụ tham quan sẽ được kết nối API ở nhánh tiếp theo."
-                />
-              }
-            />
-            <Route
-              path="/combos"
-              element={
-                <PagePlaceholder
-                  title="Combo trải nghiệm"
-                  description="Khám phá các gói combo trải nghiệm đặc sắc."
-                />
-              }
-            />
+            <Route path="/tickets" element={<TicketsPage />} />
+            <Route path="/combos" element={<CombosPage />} />
             <Route
               path="/group-booking"
               element={

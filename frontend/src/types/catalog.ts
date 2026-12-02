@@ -1,6 +1,6 @@
 import type { ListQueryParams } from './api';
 
-export type TicketCategory = 'GATE' | 'TRAIN' | 'TOUR' | 'PASS' | 'GUIDE' | 'SERVICE';
+export type TicketCategory = 'GATE' | 'TRAIN' | 'TOUR' | 'PASS' | 'SERVICE';
 
 export interface TicketType {
   id: number;
@@ -80,3 +80,11 @@ export interface ComboSearchParams extends ListQueryParams {
 }
 
 export type PublicSettings = Record<string, string>;
+
+export const TICKET_CATEGORY_LABELS: Record<TicketCategory, string> = {
+  GATE: 'Vé cổng',
+  TRAIN: 'Xe lửa / Xe điện',
+  TOUR: 'Tour xe điện',
+  PASS: 'Vé tập / Vé tháng',
+  SERVICE: 'Dịch vụ bổ sung',
+};
