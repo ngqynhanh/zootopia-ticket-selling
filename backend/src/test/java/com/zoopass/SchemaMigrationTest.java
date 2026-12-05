@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class SchemaMigrationTest {
 
-    private static final List<String> JUNCTION_TABLES = List.of("combo_zones", "user_promotions");
+    private static final List<String> JUNCTION_TABLES = List.of("combo_zones", "user_promotions", "user_saved_activities");
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -200,6 +200,61 @@ class SchemaMigrationTest {
                 "INSERT INTO check_ins (ticket_id, people_count, gate) VALUES (?, 1, 'GATE_Z')", ticketId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_check_ins_gate");
+    }
+
+    @Test
+    void faqFullTextSearchMatchesQuestionAndAnswer() {
+        jdbc.update("""
+                INSERT INTO faqs (category, question, answer)
+                VALUES ('DIRECTION', 'Gửi xe ở đâu?', 'Xe máy gửi tại cổng chính Nguyễn Bỉnh Khiêm')
+                """);
+        Integer byQuestion = jdbc.queryForObject("""
+                SELECT count(*) FROM faqs WHERE search_vector @@ plainto_tsquery('simple', 'gửi xe')
+                """, Integer.class);
+        Integer byAnswer = jdbc.queryForObject("""
+                SELECT count(*) FROM faqs WHERE search_vector @@ plainto_tsquery('simple', 'nguyễn bỉnh khiêm')
+                """, Integer.class);
+        assertThat(byQuestion).isEqualTo(1);
+        assertThat(byAnswer).isEqualTo(1);
+    }
+
+    @Test
+    void animalsUseIucnCategories() {
+        long zoneId = insertZone();
+        jdbc.update("INSERT INTO animals (zone_id, common_name, conservation_status) VALUES (?, 'Hổ Đông Dương', 'EN')",
+                zoneId);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO animals (zone_id, common_name, conservation_status) VALUES (?, 'Hổ', 'XX')", zoneId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_animals_iucn");
+    }
+
+    @Test
+    void readNotificationNeedsReadTime() {
+        long userId = insertUser("notify-" + System.nanoTime() + "@zoopass.test");
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO notifications (user_id, type, title, is_read) VALUES (?, 'TICKET', 'Vé đã sẵn sàng', TRUE)
+                """, userId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_notifications_read");
+    }
+
+    @Test
+    void anActivityIsSavedOncePerUserAndDay() {
+        long userId = insertUser("plan-" + System.nanoTime() + "@zoopass.test");
+        long activityId = jdbc.queryForObject("""
+                INSERT INTO activities (zone_id, title, activity_type, start_time, end_time)
+                VALUES (?, 'Cho hổ ăn', 'FEEDING', '09:00', '09:30') RETURNING id
+                """, Long.class, insertZone());
+        String insert = "INSERT INTO user_saved_activities (user_id, activity_id, plan_date) VALUES (?, ?, CURRENT_DATE)";
+        jdbc.update(insert, userId, activityId);
+        assertThatThrownBy(() -> jdbc.update(insert, userId, activityId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private long insertZone() {
+        return jdbc.queryForObject("INSERT INTO zones (code, name) VALUES (?, 'Khu thú dữ') RETURNING id",
+                Long.class, "ZONE_" + System.nanoTime());
     }
 
     private long insertTicket() {

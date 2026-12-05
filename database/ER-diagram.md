@@ -25,6 +25,10 @@ erDiagram
     orders ||--o{ tickets : issues
     tickets ||--o{ check_ins : "used at"
     users |o--o{ check_ins : "scans (staff)"
+    users ||--o{ notifications : receives
+    users ||--o{ user_saved_activities : plans
+    activities ||--o{ user_saved_activities : "saved in"
+    zones ||--o{ animals : houses
 
     combos ||--o{ combo_zones : visits
     zones ||--o{ combo_zones : "visited by"
@@ -81,6 +85,32 @@ erDiagram
         time end_time
         smallint_array days_of_week
         smallint_array weeks_of_month
+    }
+    animals {
+        bigint id PK
+        bigint zone_id FK
+        varchar common_name
+        varchar scientific_name
+        varchar conservation_status "IUCN"
+        boolean is_active
+    }
+    faqs {
+        bigint id PK
+        varchar category
+        varchar question
+        text answer
+        smallint display_order
+        boolean is_published
+        tsvector search_vector "generated"
+    }
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        varchar type
+        varchar title
+        varchar link
+        boolean is_read
+        timestamptz read_at
     }
     promotions {
         bigint id PK
@@ -192,5 +222,10 @@ erDiagram
         bigint promotion_id PK,FK
         bigint order_id FK
         timestamptz used_at
+    }
+    user_saved_activities {
+        bigint user_id PK,FK
+        bigint activity_id PK,FK
+        date plan_date PK
     }
 ```
