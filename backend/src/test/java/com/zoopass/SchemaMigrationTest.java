@@ -183,6 +183,33 @@ class SchemaMigrationTest {
         assertThat(refreshed).isTrue();
     }
 
+    @Test
+    void oneScanAdmitsAtMostFourPeople() {
+        long ticketId = insertTicket();
+        jdbc.update("INSERT INTO check_ins (ticket_id, people_count, gate) VALUES (?, 4, 'NBK_MAIN')", ticketId);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO check_ins (ticket_id, people_count, gate) VALUES (?, 5, 'NBK_MAIN')", ticketId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_check_ins_people");
+    }
+
+    @Test
+    void checkInsHappenAtKnownGates() {
+        long ticketId = insertTicket();
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO check_ins (ticket_id, people_count, gate) VALUES (?, 1, 'GATE_Z')", ticketId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_check_ins_gate");
+    }
+
+    private long insertTicket() {
+        return jdbc.queryForObject("""
+                INSERT INTO tickets (order_id, qr_token, total_entries, valid_from, expires_at)
+                VALUES (?, ?, 10, CURRENT_DATE, now() + interval '30 days')
+                RETURNING id
+                """, Long.class, insertOrder(), "token-" + System.nanoTime());
+    }
+
     private long insertUser(String email) {
         return jdbc.queryForObject("""
                 INSERT INTO users (email, password_hash, full_name) VALUES (?, 'hash', 'Test User') RETURNING id

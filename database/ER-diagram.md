@@ -23,6 +23,8 @@ erDiagram
     orders |o--o{ verifications : "proved by"
     orders ||--o{ payments : "paid by"
     orders ||--o{ tickets : issues
+    tickets ||--o{ check_ins : "used at"
+    users |o--o{ check_ins : "scans (staff)"
 
     combos ||--o{ combo_zones : visits
     zones ||--o{ combo_zones : "visited by"
@@ -171,6 +173,14 @@ erDiagram
         int used_entries
         varchar status
         timestamptz expires_at
+    }
+    check_ins {
+        bigint id PK
+        bigint ticket_id FK
+        bigint staff_id FK
+        smallint people_count "1..4"
+        varchar gate "NBK_MAIN|NBK_SIDE|NTMK"
+        timestamptz scanned_at
     }
     combo_zones {
         bigint combo_id PK,FK

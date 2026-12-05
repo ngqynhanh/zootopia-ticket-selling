@@ -22,7 +22,7 @@ cat backend/src/main/resources/db/migration/V*.sql > database/schema.sql
 
 ## Schema at a glance
 
-**16 tables + 2 junction tables:**
+**17 tables + 2 junction tables:**
 
 | Group | Tables |
 |---|---|
@@ -33,8 +33,9 @@ cat backend/src/main/resources/db/migration/V*.sql > database/schema.sql
 | Orders | `orders`, `order_items`, `group_bookings`, `verifications`, `payments`, `tickets` |
 | Junction (many-to-many) | `combo_zones` (combo ↔ zone), `user_promotions` (user ↔ promotion) |
 | Security and operations (V2) | `user_tokens` (hashed tokens), `audit_logs`, `system_settings` |
+| Gate check-in (V5) | `check_ins` (one row per QR scan, 1–4 people) |
 
-Further tables (FAQ, notifications, check-ins…) are added by new
+Further tables (FAQ, notifications…) are added by new
 migrations in the week their feature is built. See `docs/backend-roadmap.md`.
 
 **Design notes**
