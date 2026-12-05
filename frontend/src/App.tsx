@@ -13,6 +13,8 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -110,10 +112,7 @@ function App() {
                 path="users"
                 element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <PagePlaceholder
-                      title="Quản lý Người dùng"
-                      description="Danh sách, tìm kiếm 6 bộ lọc, tạo user, đổi role và khóa/mở tài khoản sẽ được hoàn thiện ở Commit 4."
-                    />
+                    <AdminUsersPage />
                   </ProtectedRoute>
                 }
               />
@@ -121,10 +120,7 @@ function App() {
                 path="audit-logs"
                 element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <PagePlaceholder
-                      title="Nhật ký hệ thống (Audit Logs)"
-                      description="Tra cứu lịch sử thao tác quản trị sẽ được hoàn thiện ở Commit 4."
-                    />
+                    <AdminAuditLogsPage />
                   </ProtectedRoute>
                 }
               />
