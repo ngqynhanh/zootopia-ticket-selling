@@ -1,15 +1,18 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { AdminLayout } from './components/layout/AdminLayout';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider } from './context/AuthContext';
+import { AdminCombosPage } from './pages/admin/AdminCombosPage';
+import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
+import { CombosPage } from './pages/CombosPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
-import { CombosPage } from './pages/CombosPage';
 import { TicketsPage } from './pages/TicketsPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -96,13 +99,36 @@ function App() {
               path="/admin"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
-                  <PagePlaceholder
-                    title="Khu vực Quản trị"
-                    description="Chỉ dành cho tài khoản ADMIN hoặc MANAGER."
-                  />
+                  <AdminLayout />
                 </ProtectedRoute>
               }
-            />
+            >
+              <Route index element={<Navigate to="tickets" replace />} />
+              <Route path="tickets" element={<AdminTicketsPage />} />
+              <Route path="combos" element={<AdminCombosPage />} />
+              <Route
+                path="users"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <PagePlaceholder
+                      title="Quản lý Người dùng"
+                      description="Danh sách, tìm kiếm 6 bộ lọc, tạo user, đổi role và khóa/mở tài khoản sẽ được hoàn thiện ở Commit 4."
+                    />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="audit-logs"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <PagePlaceholder
+                      title="Nhật ký hệ thống (Audit Logs)"
+                      description="Tra cứu lịch sử thao tác quản trị sẽ được hoàn thiện ở Commit 4."
+                    />
+                  </ProtectedRoute>
+                }
+              />
+            </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Layout>
