@@ -60,7 +60,7 @@ git checkout e06fc07 -- <path>
 
 ## Week 4 – Search & advanced features
 
-- `check_ins` table and the gate check-in API.
+- [x] `check_ins` table (`V5`) and the gate check-in API (`/check-ins`, 3 gates, 1–4 people per scan).
 - `faqs` (full-text search), `animals`, `notifications`, `user_saved_activities`: SQL blocks in `e06fc07`. Add them as new migrations.
 - VNPay sandbox, HTML email templates, scheduled jobs, revenue reports.
 

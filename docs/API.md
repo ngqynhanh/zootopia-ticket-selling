@@ -111,4 +111,45 @@ Each combo place counts as one person. Train, tour and guide services add no ent
 | POST | `/tickets/{id}/resend-email` | Owner | Email the QR again (active tickets only) |
 | POST | `/orders/{orderId}/tickets` | Staff, Manager, Admin | Issue manually (idempotent); normally automatic |
 
-The QR encodes `ZOOPASS:<token>` with 128 random bits. Gate check-in (1–4 people per scan) comes in week 4.
+The QR encodes `ZOOPASS:<token>` with 128 random bits.
+
+## Gate check-in
+
+Staff scan the QR at one of the zoo's three gates and admit 1–4 people per scan (`ticket.max_people_per_scan`).
+Each scan is stored in `check_ins` and in the audit log (`TICKET_CHECKED_IN`). The ticket row is locked while
+admitting, so two gates scanning the same QR cannot spend the same entries. When the last entry is used the
+ticket becomes `USED`.
+
+Gates: `NBK_MAIN` (Cổng chính Nguyễn Bỉnh Khiêm), `NBK_SIDE` (Cổng phụ Nguyễn Bỉnh Khiêm),
+`NTMK` (Cổng Nguyễn Thị Minh Khai).
+
+A ticket admits people only if all of these hold; otherwise the scan returns 422 with the reason:
+
+- it is not revoked, used up or expired (30 days after issue);
+- its order is still `PAID`, `CONFIRMED` or `COMPLETED`;
+- today (Vietnam time) is on or after its visit date;
+- it has at least as many entries left as the people entering.
+
+| Method | Path | Access | Description |
+|---|---|---|---|
+| GET | `/check-ins/gates` | Staff+ | The gates, with labels, for the scanner's gate picker |
+| POST | `/check-ins/lookup` | Staff+ | Read a QR without using it: `{code}` → holder, entries left, `canEnter`, `reason` |
+| POST | `/check-ins` | Staff+ | Admit people: `{code, people: 1-4, gate}` → 201 with the scan and the ticket after it |
+| GET | `/check-ins?gate=&staffId=&ticketId=&from=&to=&page=&size=&sort=scannedAt:desc` | Staff+ | Scan log; `from`/`to` are Vietnam dates (`yyyy-MM-dd`), both inclusive |
+| GET | `/tickets/{ticketId}/check-ins` | Owner, Staff+ | Scans of one ticket, newest first |
+
+`code` is what the scanner read (`ZOOPASS:<token>`) or the bare token typed by hand. An unknown code returns 404.
+
+```json
+POST /api/v1/check-ins
+{ "code": "ZOOPASS:JvQXN0NgKGRYgmFbUWHESA", "people": 2, "gate": "NBK_MAIN" }
+
+201
+{
+  "checkIn": { "id": 7, "ticketId": 3, "staffId": 12, "peopleCount": 2, "gate": "NBK_MAIN",
+               "gateLabel": "Cổng chính Nguyễn Bỉnh Khiêm", "scannedAt": "2026-12-05T02:15:00Z" },
+  "ticket": { "ticketId": 3, "orderCode": "ZP2612001", "holderName": "Nguyễn Văn A", "totalEntries": 3,
+              "usedEntries": 2, "remainingEntries": 1, "maxPeoplePerScan": 4, "status": "ACTIVE",
+              "validFrom": "2026-12-05", "expiresAt": "2027-01-04T02:00:00Z", "canEnter": true, "reason": null }
+}
+```
