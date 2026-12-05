@@ -97,6 +97,24 @@ public class Ticket {
         return status == TicketStatus.ACTIVE && !now.isBefore(expiresAt) ? TicketStatus.EXPIRED : status;
     }
 
+    public int remainingEntries() {
+        return totalEntries - usedEntries;
+    }
+
+    /**
+     * Uses {@code people} entries at the gate; the ticket becomes USED when none are left. The caller
+     * checks the business rules first (status, dates, people per scan) and holds the row lock.
+     */
+    public void admit(int people) {
+        if (people < 1 || people > remainingEntries()) {
+            throw new IllegalArgumentException("Cannot admit " + people + " of " + remainingEntries() + " entries");
+        }
+        usedEntries += people;
+        if (usedEntries == totalEntries) {
+            status = TicketStatus.USED;
+        }
+    }
+
     public Long getId() {
         return id;
     }
