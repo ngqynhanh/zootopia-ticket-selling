@@ -92,3 +92,38 @@ Every error has the same body:
 | `BUSINESS_RULE_VIOLATION` | 422 | Valid request that breaks a rule (e.g. demoting yourself) |
 | `TOO_MANY_REQUESTS` | 429 | Too many failed logins; wait 15 minutes |
 | `INTERNAL_ERROR` | 500 | Unexpected; details only in the server log, found via `requestId` |
+
+## Payments (VNPay sandbox)
+
+Online payment goes through VNPay (API 2.1.0, sandbox `https://sandbox.vnpayment.vn`). Set
+`VNPAY_TMN_CODE` and `VNPAY_HASH_SECRET` from the [sandbox registration](https://sandbox.vnpayment.vn/devreg/);
+without them, creating a link returns 422.
+
+What the order owes decides the payment:
+
+| Order status | Purpose | Amount |
+|---|---|---|
+| `PENDING_PAYMENT` | `FULL` | `total_amount − paid_amount` |
+| `AWAITING_DEPOSIT` | `DEPOSIT` | group deposit (`group_bookings.deposit_amount`) − paid |
+| `CONFIRMED`, not fully paid | `REMAINING` | `total_amount − paid_amount` |
+
+| Method | Path | Access | Description |
+|---|---|---|---|
+| POST | `/orders/{orderId}/payments/vnpay` | Owner | 201 `{paymentId, transactionRef, purpose, amount, paymentUrl, expiresAt}`. Redirect the browser to `paymentUrl` |
+| GET | `/orders/{orderId}/payments` | Owner, Staff+ | Payment attempts, newest first (`PENDING`, `SUCCESS`, `FAILED`, `CANCELLED`) |
+| GET | `/payments/vnpay/ipn` | Public (VNPay) | Server-to-server result. Answers `{"RspCode","Message"}`: `00` ok, `01` unknown payment, `02` already settled, `04` wrong amount, `97` bad signature, `99` error |
+| GET | `/payments/vnpay/return` | Public (browser) | Settles the payment if the IPN has not, then redirects to `{FRONTEND_URL}/payment/result?status=SUCCESS\|FAILED\|INVALID&orderId=` |
+
+Flow:
+
+1. The frontend calls `POST /orders/{id}/payments/vnpay` and redirects to `paymentUrl`. The link expires after
+   15 minutes or at the order's payment deadline, whichever comes first.
+2. The customer pays on VNPay (sandbox test card: bank NCB, see the VNPay sandbox docs).
+3. VNPay calls the IPN and redirects the browser to the return URL. Both are checked by their HMAC-SHA512
+   signature, merchant code and amount, and are idempotent: the first one settles the payment. On localhost VNPay
+   cannot reach the IPN, so the return URL does it.
+4. A successful payment publishes `PaymentSucceededEvent(paymentId, orderId, purpose, amount)` inside the same
+   transaction. The orders module listens to it to add the amount to `paid_amount` and move the order
+   (`PENDING_PAYMENT → PAID`, `AWAITING_DEPOSIT → CONFIRMED`); the ticket is then issued as usual.
+5. The frontend page `/payment/result` reads `status` and `orderId` and can call `GET /orders/{id}/payments`
+   for details. It should never trust `status` alone for anything but display.

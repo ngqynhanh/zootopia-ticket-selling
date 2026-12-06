@@ -62,7 +62,8 @@ git checkout e06fc07 -- <path>
 
 - `check_ins` table and the gate check-in API.
 - `faqs` (full-text search), `animals`, `notifications`, `user_saved_activities`: SQL blocks in `e06fc07`. Add them as new migrations.
-- VNPay sandbox, HTML email templates, scheduled jobs, revenue reports.
+- [x] VNPay sandbox: payment link, IPN and return URL (`/orders/{id}/payments/vnpay`); the orders module listens to `PaymentSucceededEvent`.
+- HTML email templates, scheduled jobs, revenue reports.
 
 ## Week 5 – Deploy
 
