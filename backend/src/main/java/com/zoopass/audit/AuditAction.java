@@ -18,5 +18,8 @@ public enum AuditAction {
     CREATED,
     UPDATED,
     DELETED,
-    RESTORED
+    RESTORED,
+    PAYMENT_STARTED,
+    PAYMENT_SUCCEEDED,
+    PAYMENT_FAILED
 }
