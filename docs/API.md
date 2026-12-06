@@ -95,8 +95,8 @@ Every error has the same body:
 
 ## E-tickets
 
-One QR e-ticket is issued per paid transaction. It is valid for 30 days from issue (`ticket.validity_days`)
-and admits up to 4 people per scan (`ticket.max_people_per_scan`). The order state machine calls
+One QR e-ticket is issued per paid transaction. It is valid for 30 days from issue (`ticket.validity_days`),
+and never expires before the end of its visit day (Vietnam time). It admits up to 4 people per scan (`ticket.max_people_per_scan`). The order state machine calls
 `TicketService.issueTickets(orderId)` when an order becomes `PAID` (individual) or `CONFIRMED` (group).
 The call is idempotent, and the QR image is emailed to the order's contact address after commit.
 

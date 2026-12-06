@@ -12,6 +12,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
@@ -90,7 +91,7 @@ public class TicketService {
         }
 
         Instant now = clock.instant();
-        Instant expiresAt = now.plus(Duration.ofDays(settings.getInt("ticket.validity_days")));
+        Instant expiresAt = expiryOf(now, order.visitDate());
         Ticket ticket = repository.saveAndFlush(new Ticket(orderId, newToken(), order.holderName(), entries,
                 order.visitDate(), now, expiresAt));
 
@@ -115,6 +116,16 @@ public class TicketService {
                 + "Hẹn gặp bạn tại Thảo Cầm Viên!";
         emailService.send(order.contactEmail(), "ZooPass - Vé điện tử đơn " + order.orderCode(), body,
                 List.of(new EmailService.Attachment("ZooPass-" + order.orderCode() + ".png", "image/png", qr)));
+    }
+
+    /**
+     * {@code ticket.validity_days} after issue, but never before the end of the visit day (zoo time): an order
+     * paid today for a visit 30 days ahead must still work all that day.
+     */
+    Instant expiryOf(Instant issuedAt, LocalDate visitDate) {
+        Instant afterValidity = issuedAt.plus(Duration.ofDays(settings.getInt("ticket.validity_days")));
+        Instant endOfVisitDay = visitDate.plusDays(1).atStartOfDay(VIETNAM).toInstant();
+        return afterValidity.isAfter(endOfVisitDay) ? afterValidity : endOfVisitDay;
     }
 
     TicketResponse toResponse(Ticket ticket) {
