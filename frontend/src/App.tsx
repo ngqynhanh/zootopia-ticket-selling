@@ -1,5 +1,13 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { Layout } from './components/layout/Layout';
+import { AuthProvider } from './context/AuthContext';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -31,65 +39,88 @@ function NotFoundPage() {
 function App() {
   return (
     <BrowserRouter>
-      <Layout>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <PagePlaceholder
-                title="Chào mừng đến với ZooPass"
-                description="Hệ thống đặt vé online, đăng ký vé đoàn ưu đãi và lên kế hoạch tham quan."
-              />
-            }
-          />
-          <Route
-            path="/tickets"
-            element={
-              <PagePlaceholder
-                title="Bảng giá vé"
-                description="Danh sách vé cổng và dịch vụ tham quan sẽ được kết nối API ở bước kế tiếp."
-              />
-            }
-          />
-          <Route
-            path="/combos"
-            element={
-              <PagePlaceholder
-                title="Combo trải nghiệm"
-                description="Khám phá các gói combo trải nghiệm đặc sắc."
-              />
-            }
-          />
-          <Route
-            path="/group-booking"
-            element={
-              <PagePlaceholder
-                title="Vé đoàn & Đối tượng ưu đãi"
-                description="Đặt vé cho đoàn từ 10 khách, hỗ trợ upload minh chứng và đặt cọc 30%."
-              />
-            }
-          />
-          <Route
-            path="/login"
-            element={
-              <PagePlaceholder
-                title="Đăng nhập"
-                description="Biểu mẫu đăng nhập JWT sẽ được triển khai ở nhánh feature/fe-auth."
-              />
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <PagePlaceholder
-                title="Đăng ký tài khoản"
-                description="Quy trình đăng ký 3 bước xác thực email sẽ được triển khai ở nhánh feature/fe-auth."
-              />
-            }
-          />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </Layout>
+      <AuthProvider>
+        <Layout>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <PagePlaceholder
+                  title="Chào mừng đến với ZooPass"
+                  description="Hệ thống đặt vé online, đăng ký vé đoàn ưu đãi và lên kế hoạch tham quan."
+                />
+              }
+            />
+            <Route
+              path="/tickets"
+              element={
+                <PagePlaceholder
+                  title="Bảng giá vé"
+                  description="Danh sách vé cổng và dịch vụ tham quan sẽ được kết nối API ở nhánh tiếp theo."
+                />
+              }
+            />
+            <Route
+              path="/combos"
+              element={
+                <PagePlaceholder
+                  title="Combo trải nghiệm"
+                  description="Khám phá các gói combo trải nghiệm đặc sắc."
+                />
+              }
+            />
+            <Route
+              path="/group-booking"
+              element={
+                <PagePlaceholder
+                  title="Vé đoàn & Đối tượng ưu đãi"
+                  description="Đặt vé cho đoàn từ 10 khách, hỗ trợ upload minh chứng và đặt cọc 30%."
+                />
+              }
+            />
+
+            {/* Auth Routes */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+            {/* Protected Routes */}
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/staff"
+              element={
+                <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
+                  <PagePlaceholder
+                    title="Khu vực Nhân viên (Staff)"
+                    description="Hàng đợi duyệt minh chứng vé đoàn và soát vé check-in."
+                  />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
+                  <PagePlaceholder
+                    title="Khu vực Quản trị"
+                    description="Chỉ dành cho tài khoản ADMIN hoặc MANAGER."
+                  />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Layout>
+      </AuthProvider>
     </BrowserRouter>
   );
 }
