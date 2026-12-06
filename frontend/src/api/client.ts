@@ -3,7 +3,7 @@ import type { ApiError } from '../types/api';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
-// Lưu access token trong RAM (an toàn hơn localStorage vì tránh XSS)
+// Lưu access token trong RAM (tránh rủi ro XSS so với localStorage)
 let accessToken: string | null = null;
 let onUnauthorizedCallback: (() => void) | null = null;
 
@@ -19,13 +19,12 @@ export const tokenStore = {
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,
-  withCredentials: true, // bắt buộc để gửi/nhận HttpOnly cookie zoopass_refresh
+  withCredentials: true, // Gửi kèm HttpOnly cookie zoopass_refresh
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Gắn Bearer token vào mọi request
 apiClient.interceptors.request.use((config) => {
   if (accessToken && config.headers) {
     config.headers.Authorization = `Bearer ${accessToken}`;
@@ -33,8 +32,33 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Biến giữ promise refresh đang chạy để tránh gọi /auth/refresh 2 lần song song
+// Biến giữ Promise đang chạy để gộp các lời gọi /auth/refresh song song thành 1 request duy nhất
 let refreshPromise: Promise<string | null> | null = null;
+
+export async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post<{ accessToken: string }>(
+        `${BASE_URL}/auth/refresh`,
+        {},
+        { withCredentials: true }
+      )
+      .then((res) => {
+        const newToken = res.data.accessToken;
+        accessToken = newToken;
+        return newToken;
+      })
+      .catch(() => {
+        accessToken = null;
+        onUnauthorizedCallback?.();
+        return null;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
 
 interface RetryableRequest extends InternalAxiosRequestConfig {
   _retry?: boolean;
@@ -58,30 +82,7 @@ apiClient.interceptors.response.use(
 
     if (status === 401 && originalRequest && !originalRequest._retry && !shouldSkip) {
       originalRequest._retry = true;
-
-      if (!refreshPromise) {
-        refreshPromise = axios
-          .post<{ accessToken: string }>(
-            `${BASE_URL}/auth/refresh`,
-            {},
-            { withCredentials: true }
-          )
-          .then((res) => {
-            const newToken = res.data.accessToken;
-            accessToken = newToken;
-            return newToken;
-          })
-          .catch(() => {
-            accessToken = null;
-            onUnauthorizedCallback?.();
-            return null;
-          })
-          .finally(() => {
-            refreshPromise = null;
-          });
-      }
-
-      const newToken = await refreshPromise;
+      const newToken = await refreshAccessToken();
       if (newToken) {
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return apiClient(originalRequest);
@@ -92,7 +93,6 @@ apiClient.interceptors.response.use(
   }
 );
 
-// Helper lấy ApiError gọn gàng cho các form và toast thông báo
 export function getApiError(error: unknown): ApiError | null {
   if (axios.isAxiosError<ApiError>(error) && error.response?.data) {
     return error.response.data;
