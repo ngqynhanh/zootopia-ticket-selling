@@ -5,6 +5,10 @@ app:
     jwt-secret: test-secret-0123456789abcdef0123456789abcdef
     # Cheaper hashing keeps the test suite fast (production uses 10).
     bcrypt-strength: 4
+  # Fake merchant for tests; nothing is sent to VNPay.
+  vnpay:
+    tmn-code: ZOOTEST1
+    hash-secret: TEST-HASH-SECRET-NOT-REAL
 
 logging:
   file:

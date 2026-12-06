@@ -54,6 +54,14 @@ app:
   # Links in emails point to the React app.
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   mail-from: ${MAIL_FROM:ZooPass <no-reply@zoopass.test>}
+  # VNPay sandbox: register at https://sandbox.vnpayment.vn/devreg/ to get the code and secret.
+  vnpay:
+    tmn-code: ${VNPAY_TMN_CODE:}
+    hash-secret: ${VNPAY_HASH_SECRET:}
+    pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    # Public URL of this API's return endpoint (VNPay redirects the browser there).
+    return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/v1/payments/vnpay/return}
+    expire-after: 15m
   security:
     # Required in production: at least 32 random characters. dev/test profiles set their own value.
     jwt-secret: ${JWT_SECRET:}
