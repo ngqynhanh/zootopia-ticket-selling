@@ -40,7 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       URL. Both carry the same signed result and are handled by {@link #handleCallback}, which is
  *       idempotent: whichever arrives first settles the payment. (On localhost VNPay cannot reach the IPN
  *       URL, so the return URL does the work there.)</li>
- *   <li>A successful payment publishes {@link PaymentSucceededEvent} for the orders module.</li>
+ *   <li>A successful payment publishes {@link PaymentSucceededEvent}; the orders module's
+ *       {@code OrderPaymentListener} adds it to the order and moves the order on.</li>
  * </ol>
  */
 @Service
@@ -72,7 +73,7 @@ public class VnPayService {
 
     /**
      * Creates a VNPay link for what the order owes now: the full amount (PENDING_PAYMENT), the group deposit
-     * (AWAITING_DEPOSIT) or the rest of a group order (CONFIRMED but not fully paid).
+     * (APPROVED / AWAITING_DEPOSIT) or the rest of a group order (CONFIRMED but not fully paid).
      */
     @Transactional
     public VnPayLinkResponse createLink(CurrentUser user, Long orderId, String clientIp) {
@@ -177,7 +178,7 @@ public class VnPayService {
     private static PaymentPurpose purposeOf(OrderToPay order) {
         return switch (order.status()) {
             case "PENDING_PAYMENT" -> PaymentPurpose.FULL;
-            case "AWAITING_DEPOSIT" -> PaymentPurpose.DEPOSIT;
+            case "APPROVED", "AWAITING_DEPOSIT" -> PaymentPurpose.DEPOSIT;
             case "CONFIRMED" -> PaymentPurpose.REMAINING;
             default -> throw new BusinessRuleException("Đơn hàng ở trạng thái " + order.status()
                     + " không thể thanh toán");
