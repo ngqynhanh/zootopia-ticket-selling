@@ -15,6 +15,7 @@ import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { HomePage } from './pages/HomePage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -49,15 +50,7 @@ function App() {
       <AuthProvider>
         <Layout>
           <Routes>
-            <Route
-              path="/"
-              element={
-                <PagePlaceholder
-                  title="Chào mừng đến với ZooPass"
-                  description="Hệ thống đặt vé online, đăng ký vé đoàn ưu đãi và lên kế hoạch tham quan."
-                />
-              }
-            />
+            <Route path="/" element={<HomePage />} />
             <Route path="/tickets" element={<TicketsPage />} />
             <Route path="/combos" element={<CombosPage />} />
             <Route
