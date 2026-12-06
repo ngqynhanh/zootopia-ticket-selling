@@ -60,7 +60,9 @@ public class VerificationService {
 
     @Transactional
     public VerificationResponse upload(CurrentUser user, Long groupBookingId, DocumentType type, MultipartFile file) {
-        BookingInfo booking = findBooking(groupBookingId);
+        // Locked until commit: two uploads at once could otherwise both pass the 10-document limit below.
+        BookingInfo booking = bookings.findForUpdate(groupBookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("đơn đoàn", groupBookingId));
         if (!booking.ownerId().equals(user.id())) {
             throw forbidden();
         }

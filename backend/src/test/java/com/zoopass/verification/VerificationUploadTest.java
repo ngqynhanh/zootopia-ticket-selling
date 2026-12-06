@@ -18,6 +18,13 @@ import com.zoopass.user.Role;
 import com.zoopass.user.User;
 import com.zoopass.user.UserRepository;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -160,6 +167,40 @@ class VerificationUploadTest {
 
         mockMvc.perform(get(location).header(HttpHeaders.AUTHORIZATION, ownerBearer)).andExpect(status().isNotFound());
         assertThat(java.nio.file.Path.of("target/test-uploads").resolve(key)).doesNotExist();
+    }
+
+    @Test
+    void concurrentUploadsCannotPassTheDocumentLimit() throws Exception {
+        for (int i = 0; i < VerificationService.MAX_DOCUMENTS_PER_BOOKING - 1; i++) {
+            jdbc.update("""
+                    INSERT INTO verifications (uploaded_by, group_booking_id, document_type, file_url,
+                                               original_file_name, mime_type, file_size_bytes)
+                    VALUES (?, ?, 'OTHER', 'verifications/none.pdf', 'old.pdf', 'application/pdf', 10)
+                    """, owner.getId(), bookingId);
+        }
+        // One place left, two uploads at the same moment: exactly one may get it.
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return mockMvc.perform(upload(bookingId, pdf("race.pdf"), "OTHER")
+                            .header(HttpHeaders.AUTHORIZATION, ownerBearer)).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get(30, TimeUnit.SECONDS));
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(201, 422);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM verifications WHERE group_booking_id = ?",
+                Integer.class, bookingId)).isEqualTo(VerificationService.MAX_DOCUMENTS_PER_BOOKING);
     }
 
     private String uploadPdf() throws Exception {
