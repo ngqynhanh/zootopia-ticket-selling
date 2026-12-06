@@ -1,13 +1,20 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { AdminLayout } from './components/layout/AdminLayout';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider } from './context/AuthContext';
+import { AdminCombosPage } from './pages/admin/AdminCombosPage';
+import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
+import { CombosPage } from './pages/CombosPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -51,24 +58,8 @@ function App() {
                 />
               }
             />
-            <Route
-              path="/tickets"
-              element={
-                <PagePlaceholder
-                  title="Bảng giá vé"
-                  description="Danh sách vé cổng và dịch vụ tham quan sẽ được kết nối API ở nhánh tiếp theo."
-                />
-              }
-            />
-            <Route
-              path="/combos"
-              element={
-                <PagePlaceholder
-                  title="Combo trải nghiệm"
-                  description="Khám phá các gói combo trải nghiệm đặc sắc."
-                />
-              }
-            />
+            <Route path="/tickets" element={<TicketsPage />} />
+            <Route path="/combos" element={<CombosPage />} />
             <Route
               path="/group-booking"
               element={
@@ -110,13 +101,30 @@ function App() {
               path="/admin"
               element={
                 <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
-                  <PagePlaceholder
-                    title="Khu vực Quản trị"
-                    description="Chỉ dành cho tài khoản ADMIN hoặc MANAGER."
-                  />
+                  <AdminLayout />
                 </ProtectedRoute>
               }
-            />
+            >
+              <Route index element={<Navigate to="tickets" replace />} />
+              <Route path="tickets" element={<AdminTicketsPage />} />
+              <Route path="combos" element={<AdminCombosPage />} />
+              <Route
+                path="users"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminUsersPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="audit-logs"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <AdminAuditLogsPage />
+                  </ProtectedRoute>
+                }
+              />
+            </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Layout>
