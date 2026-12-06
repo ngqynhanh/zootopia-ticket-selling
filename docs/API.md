@@ -149,3 +149,23 @@ Every error has the same body:
 | `BUSINESS_RULE_VIOLATION` | 422 | Valid request that breaks a rule (e.g. demoting yourself) |
 | `TOO_MANY_REQUESTS` | 429 | Too many failed logins; wait 15 minutes |
 | `INTERNAL_ERROR` | 500 | Unexpected; details only in the server log, found via `requestId` |
+
+## E-tickets
+
+One QR e-ticket is issued per paid transaction. It is valid for 30 days from issue (`ticket.validity_days`),
+and never expires before the end of its visit day (Vietnam time). It admits up to 4 people per scan (`ticket.max_people_per_scan`). The order state machine calls
+`TicketService.issueTickets(orderId)` when an order becomes `PAID` (individual) or `CONFIRMED` (group).
+The call is idempotent, and the QR image is emailed to the order's contact address after commit.
+
+Entries per ticket: gate tickets and passes count `quantity × entries_per_unit` (a ticket book admits 10).
+Each combo place counts as one person. Train, tour and guide services add no entries.
+
+| Method | Path | Access | Description |
+|---|---|---|---|
+| GET | `/tickets/me?status=&page=&size=&sort=issuedAt:desc` | Logged in | Own tickets |
+| GET | `/tickets/{id}` | Owner, Staff+ | Ticket details: entries used and remaining, status, validity. The QR token is never returned |
+| GET | `/tickets/{id}/qr?size=300` | Owner, Staff+ | QR code PNG (100–1000 px, `Cache-Control: no-store`) |
+| POST | `/tickets/{id}/resend-email` | Owner | Email the QR again (active tickets only, once per 5 minutes per ticket, else 429) |
+| POST | `/orders/{orderId}/tickets` | Staff, Manager, Admin | Issue manually (idempotent); normally automatic |
+
+The QR encodes `ZOOPASS:<token>` with 128 random bits. Gate check-in (1–4 people per scan) comes in week 4.
