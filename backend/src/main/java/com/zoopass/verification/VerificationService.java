@@ -76,21 +76,18 @@ public class VerificationService {
         UploadValidator.ValidatedFile checked = validator.validate(file);
 
         String key = storeFile(file, checked);
-        try {
-            Verification saved = repository.saveAndFlush(new Verification(user.id(), groupBookingId,
-                    booking.orderId(), type, key, checked.safeOriginalName(), checked.type().mimeType(),
-                    (int) checked.size()));
-            Map<String, Object> audit = Map.of("groupBookingId", groupBookingId, "documentType", type,
-                    "fileName", checked.safeOriginalName());
-            // The audit log commits on its own: only record the upload once it is really saved.
-            AfterTransaction.onCommit(() ->
-                    auditLog.record(AuditAction.DOCUMENT_UPLOADED, ENTITY, saved.getId(), null, audit));
-            return VerificationResponse.from(saved);
-        } catch (RuntimeException ex) {
-            // The database row was not created: do not leave an orphan file behind.
-            storage.delete(key);
-            throw ex;
-        }
+        // If the row is not committed, for any reason (an error here, or the commit itself failing),
+        // remove the file so no orphan is left on disk.
+        AfterTransaction.onRollback(() -> storage.delete(key));
+        Verification saved = repository.saveAndFlush(new Verification(user.id(), groupBookingId,
+                booking.orderId(), type, key, checked.safeOriginalName(), checked.type().mimeType(),
+                (int) checked.size()));
+        Map<String, Object> audit = Map.of("groupBookingId", groupBookingId, "documentType", type,
+                "fileName", checked.safeOriginalName());
+        // The audit log commits on its own: only record the upload once it is really saved.
+        AfterTransaction.onCommit(() ->
+                auditLog.record(AuditAction.DOCUMENT_UPLOADED, ENTITY, saved.getId(), null, audit));
+        return VerificationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.zoopass.security.CurrentUser;
 import com.zoopass.security.JwtService;
 import com.zoopass.support.IntegrationTest;
 import com.zoopass.support.TestBookings;
@@ -17,14 +18,20 @@ import com.zoopass.support.TestUsers;
 import com.zoopass.user.Role;
 import com.zoopass.user.User;
 import com.zoopass.user.UserRepository;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +41,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Uploading, listing, downloading and deleting proof documents, with access rules. */
 @IntegrationTest
@@ -51,6 +60,10 @@ class VerificationUploadTest {
     private JwtService jwtService;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private VerificationService verificationService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private TestUsers users;
     private User owner;
@@ -167,6 +180,32 @@ class VerificationUploadTest {
 
         mockMvc.perform(get(location).header(HttpHeaders.AUTHORIZATION, ownerBearer)).andExpect(status().isNotFound());
         assertThat(java.nio.file.Path.of("target/test-uploads").resolve(key)).doesNotExist();
+    }
+
+    @Test
+    void aRolledBackUploadLeavesNoFileAndNoAuditEntry() throws Exception {
+        Path folder = Path.of("target/test-uploads/verifications");
+        Set<Path> before = filesIn(folder);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            verificationService.upload(CurrentUser.from(owner), bookingId, DocumentType.OTHER, pdf("rollback.pdf"));
+            tx.setRollbackOnly(); // e.g. the commit fails after the file was written
+        });
+
+        assertThat(filesIn(folder)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM verifications WHERE group_booking_id = ?",
+                Integer.class, bookingId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE action = 'DOCUMENT_UPLOADED' "
+                + "AND new_value ->> 'groupBookingId' = ?", Integer.class, String.valueOf(bookingId))).isZero();
+    }
+
+    private static Set<Path> filesIn(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) {
+            return Set.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.collect(Collectors.toSet());
+        }
     }
 
     @Test
