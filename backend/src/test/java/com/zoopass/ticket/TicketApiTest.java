@@ -119,6 +119,18 @@ class TicketApiTest {
 
         mockMvc.perform(post("/api/v1/tickets/" + ticketId + "/resend-email").header(HttpHeaders.AUTHORIZATION, staffBearer))
                 .andExpect(status().isForbidden());
+
+        // At most one resend per 5 minutes per ticket: the contact address could be someone else's inbox
+        mockMvc.perform(post("/api/v1/tickets/" + ticketId + "/resend-email").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
+        assertThat(mail.to(contactEmail)).hasSize(2);
+
+        jdbc.update("UPDATE audit_logs SET created_at = now() - interval '6 minutes' "
+                + "WHERE action = 'TICKET_EMAIL_RESENT' AND entity_id = ?", ticketId);
+        mockMvc.perform(post("/api/v1/tickets/" + ticketId + "/resend-email").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(status().isAccepted());
+        assertThat(mail.to(contactEmail)).hasSize(3);
     }
 
     @Test

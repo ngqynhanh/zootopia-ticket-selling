@@ -1,11 +1,13 @@
 package com.zoopass.ticket;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,18 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     Optional<Ticket> findFirstByOrderIdAndStatusNot(Long orderId, TicketStatus status);
 
     Optional<Ticket> findByQrToken(String qrToken);
+
+    /** Locks the ticket row until the transaction ends (serializes e-mail re-sending). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Ticket t WHERE t.id = :id")
+    Optional<Ticket> findByIdForUpdate(@Param("id") Long id);
+
+    /** How many times the e-ticket e-mail was re-sent since {@code since} (from the audit log). */
+    @Query(value = """
+            SELECT count(*) FROM audit_logs
+            WHERE action = 'TICKET_EMAIL_RESENT' AND entity_type = 'TICKET' AND entity_id = :ticketId
+              AND created_at > :since""", nativeQuery = true)
+    long countEmailResendsSince(@Param("ticketId") Long ticketId, @Param("since") Instant since);
 
     Page<Ticket> findByOrderIdIn(Collection<Long> orderIds, Pageable pageable);
 
