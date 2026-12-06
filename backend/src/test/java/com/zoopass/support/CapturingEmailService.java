@@ -7,11 +7,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Test double: keeps sent emails in memory so tests can read verification / reset links. */
+/** Test double: keeps sent emails in memory so tests can read links, tokens and attachments. */
 public class CapturingEmailService implements EmailService {
 
-    /** @param html the HTML version, or null for a plain-text email */
-    public record Sent(String to, String subject, String body, String html) {
+    /**
+     * @param html        the HTML version, or null for a plain-text email
+     * @param attachments attached files (empty for HTML emails)
+     */
+    public record Sent(String to, String subject, String body, String html, List<Attachment> attachments) {
     }
 
     private static final Pattern TOKEN = Pattern.compile("token=([A-Za-z0-9_-]+)");
@@ -19,13 +22,22 @@ public class CapturingEmailService implements EmailService {
     private final List<Sent> sent = new CopyOnWriteArrayList<>();
 
     @Override
-    public void send(String to, String subject, String body) {
-        sent.add(new Sent(to, subject, body, null));
+    public void send(String to, String subject, String body, List<Attachment> attachments) {
+        failIfAsked(to);
+        sent.add(new Sent(to, subject, body, null, List.copyOf(attachments)));
     }
 
     @Override
     public void sendHtml(String to, String subject, String text, String html) {
-        sent.add(new Sent(to, subject, text, html));
+        failIfAsked(to);
+        sent.add(new Sent(to, subject, text, html, List.of()));
+    }
+
+    private static void failIfAsked(String to) {
+        if (to.startsWith("fail-")) {
+            // Simulates a mail server that is down (SmtpEmailService only swallows mail errors).
+            throw new IllegalStateException("Mail server unavailable");
+        }
     }
 
     public List<Sent> to(String email) {

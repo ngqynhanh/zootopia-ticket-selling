@@ -82,6 +82,7 @@ com.zoopass
 ├── auth/          register / verify / login / refresh / logout / password reset, tokens, login rate limit
 ├── user/          User, Role, profile + admin user management
 ├── catalog/       TicketType, Combo: public search + manager CRUD
+├── ticket/        QR e-tickets: issueTickets(orderId) hook, QR PNG (ZXing), customer/staff endpoints
 ├── setting/       SystemSetting: runtime business parameters
 ├── audit/         AuditLog: who did what, admin search API
 ├── notification/  EmailService (SMTP, or log in development)

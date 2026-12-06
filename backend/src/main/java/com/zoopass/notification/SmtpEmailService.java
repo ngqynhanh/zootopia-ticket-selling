@@ -3,10 +3,11 @@ package com.zoopass.notification;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
@@ -27,16 +28,22 @@ public class SmtpEmailService implements EmailService {
     }
 
     @Override
-    public void send(String to, String subject, String body) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(to);
-        message.setSubject(subject);
-        message.setText(body);
+    public void send(String to, String subject, String body, List<Attachment> attachments) {
         try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, !attachments.isEmpty(),
+                    StandardCharsets.UTF_8.name());
+            helper.setFrom(from);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(body);
+            for (Attachment attachment : attachments) {
+                helper.addAttachment(attachment.fileName(), new ByteArrayResource(attachment.content()),
+                        attachment.contentType());
+            }
             mailSender.send(message);
-            log.info("Email '{}' sent to {}", subject, to);
-        } catch (MailException ex) {
+            log.info("Email '{}' sent to {} ({} attachment(s))", subject, to, attachments.size());
+        } catch (MailException | MessagingException ex) {
             log.error("Could not send email '{}' to {}: {}", subject, to, ex.getMessage());
         }
     }
