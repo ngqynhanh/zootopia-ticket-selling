@@ -3,19 +3,22 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AdminLayout } from './components/layout/AdminLayout';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider } from './context/AuthContext';
+import { CartProvider } from './context/CartContext';
+import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
 import { AdminCombosPage } from './pages/admin/AdminCombosPage';
 import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { CheckoutPage } from './pages/CheckoutPage';
 import { CombosPage } from './pages/CombosPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { GroupBookingPage } from './pages/GroupBookingPage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
-import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { HomePage } from './pages/HomePage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -48,79 +51,85 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Layout>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/tickets" element={<TicketsPage />} />
-            <Route path="/combos" element={<CombosPage />} />
-            <Route
-              path="/group-booking"
-              element={
-                <PagePlaceholder
-                  title="Vé đoàn & Đối tượng ưu đãi"
-                  description="Đặt vé cho đoàn từ 10 khách, hỗ trợ upload minh chứng và đặt cọc 30%."
+        <CartProvider>
+          <Layout>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/tickets" element={<TicketsPage />} />
+              <Route path="/combos" element={<CombosPage />} />
+              <Route path="/checkout" element={<CheckoutPage />} />
+              <Route path="/group-booking" element={<GroupBookingPage />} />
+
+              {/* Auth Routes */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+              {/* Protected Customer / Staff / Admin Routes */}
+              <Route
+                path="/orders"
+                element={
+                  <ProtectedRoute>
+                    <PagePlaceholder
+                      title="Vé của tôi"
+                      description="Lịch sử đơn hàng, thanh toán và mã QR vé điện tử sẽ được hoàn thiện ở Commit 3."
+                    />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/staff"
+                element={
+                  <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
+                    <PagePlaceholder
+                      title="Khu vực Nhân viên (Staff)"
+                      description="Hàng đợi duyệt minh chứng vé đoàn và soát vé check-in."
+                    />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
+                    <AdminLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<Navigate to="tickets" replace />} />
+                <Route path="tickets" element={<AdminTicketsPage />} />
+                <Route path="combos" element={<AdminCombosPage />} />
+                <Route
+                  path="users"
+                  element={
+                    <ProtectedRoute allowedRoles={['ADMIN']}>
+                      <AdminUsersPage />
+                    </ProtectedRoute>
+                  }
                 />
-              }
-            />
-
-            {/* Auth Routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-
-            {/* Protected Routes */}
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <ProfilePage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/staff"
-              element={
-                <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
-                  <PagePlaceholder
-                    title="Khu vực Nhân viên (Staff)"
-                    description="Hàng đợi duyệt minh chứng vé đoàn và soát vé check-in."
-                  />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
-                  <AdminLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<Navigate to="tickets" replace />} />
-              <Route path="tickets" element={<AdminTicketsPage />} />
-              <Route path="combos" element={<AdminCombosPage />} />
-              <Route
-                path="users"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminUsersPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="audit-logs"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <AdminAuditLogsPage />
-                  </ProtectedRoute>
-                }
-              />
-            </Route>
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </Layout>
+                <Route
+                  path="audit-logs"
+                  element={
+                    <ProtectedRoute allowedRoles={['ADMIN']}>
+                      <AdminAuditLogsPage />
+                    </ProtectedRoute>
+                  }
+                />
+              </Route>
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Layout>
+        </CartProvider>
       </AuthProvider>
     </BrowserRouter>
   );
