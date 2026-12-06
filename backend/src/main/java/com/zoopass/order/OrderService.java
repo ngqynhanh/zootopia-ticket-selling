@@ -17,6 +17,7 @@ import com.zoopass.setting.SystemSettingService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -159,6 +160,30 @@ public class OrderService {
         }
         if (expired > 0) {
             log.info("Expired {} unpaid order(s)", expired);
+        }
+        return expired;
+    }
+
+    /**
+     * Group orders whose visit date has passed without the deposit being paid (APPROVED / AWAITING_DEPOSIT)
+     * become EXPIRED. Run nightly by {@code ScheduledJobs}.
+     *
+     * @return how many orders expired
+     */
+    @Transactional
+    public int expireUnconfirmedGroups() {
+        LocalDate today = LocalDate.now(clock.withZone(OrderRules.ZOO_ZONE));
+        int expired = 0;
+        for (Order candidate : orders.findByStatusInAndVisitDateBefore(
+                List.of(OrderStatus.APPROVED, OrderStatus.AWAITING_DEPOSIT), today)) {
+            Order order = orders.findByIdForUpdate(candidate.getId()).orElseThrow();
+            if (order.getStatus().canMoveTo(OrderStatus.EXPIRED)) {
+                workflow.move(order, OrderStatus.EXPIRED);
+                expired++;
+            }
+        }
+        if (expired > 0) {
+            log.info("Expired {} unconfirmed group order(s) past their visit date", expired);
         }
         return expired;
     }

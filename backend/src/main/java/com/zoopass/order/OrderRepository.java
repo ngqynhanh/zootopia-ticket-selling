@@ -2,6 +2,8 @@ package com.zoopass.order;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -26,4 +28,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
     Page<Order> findByUserIdAndStatus(Long userId, OrderStatus status, Pageable pageable);
 
     List<Order> findByStatusAndPaymentDeadlineBefore(OrderStatus status, Instant deadline);
+
+    List<Order> findByStatusInAndVisitDateBefore(Collection<OrderStatus> statuses, LocalDate date);
+
+    List<Order> findByStatusInAndVisitDate(Collection<OrderStatus> statuses, LocalDate date);
 }
