@@ -61,6 +61,10 @@ public class SecurityConfig {
                         // Public read-only data for guests
                         .requestMatchers(HttpMethod.GET, "/api/v1/ticket-types/**", "/api/v1/combos/**",
                                 "/api/v1/settings/public").permitAll()
+                        // VNPay calls the IPN and redirects the browser to the return URL; both are checked
+                        // by their HMAC signature instead of a login.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn",
+                                "/api/v1/payments/vnpay/return").permitAll()
                         // Health check, API documentation, error page
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/swagger-ui.html",
                                 "/swagger-ui/**", "/api-docs/**", "/error").permitAll()

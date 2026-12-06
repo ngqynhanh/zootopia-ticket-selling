@@ -17,4 +17,10 @@ public class LoggingEmailService implements EmailService {
         log.info("[DEV EMAIL] to={} subject={} attachments={}\n{}", to, subject,
                 attachments.stream().map(a -> a.fileName() + " (" + a.content().length + " bytes)").toList(), body);
     }
+
+    @Override
+    public void sendHtml(String to, String subject, String text, String html) {
+        log.info("[DEV EMAIL] to={} subject={} (HTML, {} chars; text version below)\n{}", to, subject, html.length(),
+                text);
+    }
 }

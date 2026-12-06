@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi" th:fragment="email(title, content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${title}">ZooPass</title>
+</head>
+<body style="margin:0;padding:0;background:#f3f4f1;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f1;padding:24px 0;">
+    <tr>
+        <td align="center">
+            <table role="presentation" width="600" cellpadding="0" cellspacing="0"
+                   style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
+                <tr>
+                    <td style="background:#2f6b3a;padding:20px 28px;">
+                        <span style="font-size:22px;font-weight:bold;color:#ffffff;">ZooPass</span>
+                        <span style="font-size:13px;color:#d1e7d4;margin-left:8px;">Thảo Cầm Viên Sài Gòn</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:28px;font-size:15px;line-height:1.6;">
+                        <div th:replace="${content}">Nội dung</div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="background:#f9faf7;padding:16px 28px;font-size:12px;color:#6b7280;line-height:1.5;">
+                        Thảo Cầm Viên Sài Gòn – 2B Nguyễn Bỉnh Khiêm, Phường Bến Nghé, Quận 1, TP.HCM.<br>
+                        Mở cửa 7:00 – 18:30 hằng ngày. Email này được gửi tự động, vui lòng không trả lời.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

@@ -73,7 +73,10 @@ these points:
 
 - `check_ins` table and the gate check-in API.
 - `faqs` (full-text search), `animals`, `notifications`, `user_saved_activities`: SQL blocks in `e06fc07`. Add them as new migrations.
-- VNPay sandbox, HTML email templates, scheduled jobs, revenue reports.
+- [x] VNPay sandbox: payment link, IPN and return URL (`/orders/{id}/payments/vnpay`); `OrderPaymentListener` moves the order on.
+- [x] HTML email templates (Thymeleaf): verification, password reset, payment receipt, visit reminder.
+- [x] Scheduled jobs (`ScheduledJobs`): visit reminders, group expiry, stale payment links, token cleanup.
+- [x] Revenue reports (`/reports/revenue`, by product, CSV export) for managers.
 
 ## Week 5 – Deploy
 

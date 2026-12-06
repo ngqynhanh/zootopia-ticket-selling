@@ -47,4 +47,21 @@ public class SmtpEmailService implements EmailService {
             log.error("Could not send email '{}' to {}: {}", subject, to, ex.getMessage());
         }
     }
+
+    @Override
+    public void sendHtml(String to, String subject, String text, String html) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            // multipart/alternative: the client shows the HTML part, or the text part if it cannot
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+            helper.setFrom(from);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(text, html);
+            mailSender.send(message);
+            log.info("HTML email '{}' sent to {}", subject, to);
+        } catch (MailException | MessagingException ex) {
+            log.error("Could not send email '{}' to {}: {}", subject, to, ex.getMessage());
+        }
+    }
 }

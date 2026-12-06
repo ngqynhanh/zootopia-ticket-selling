@@ -7,6 +7,16 @@ app:
     bcrypt-strength: 4
   storage:
     upload-dir: target/test-uploads
+  # Tests call the jobs directly instead of waiting for the clock.
+  jobs:
+    visit-reminder-cron: "-"
+    group-expiry-cron: "-"
+    stale-payment-cron: "-"
+    token-cleanup-cron: "-"
+  # Fake merchant for tests; nothing is sent to VNPay.
+  vnpay:
+    tmn-code: ZOOTEST1
+    hash-secret: TEST-HASH-SECRET-NOT-REAL
 
 logging:
   file:

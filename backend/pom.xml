@@ -65,6 +65,11 @@
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- HTML email templates -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
         <!-- Verification and password-reset emails (SMTP) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

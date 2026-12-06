@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: email(~{::title}, ~{::section})}">
+<head><title>Biên nhận thanh toán</title></head>
+<body>
+<section>
+    <p>Xin chào <strong th:text="${name}">Nguyễn Văn A</strong>,</p>
+    <p>ZooPass đã nhận được thanh toán của bạn qua VNPay.</p>
+    <table role="presentation" width="100%" cellpadding="8" cellspacing="0"
+           style="border-collapse:collapse;font-size:14px;margin:16px 0;">
+        <tr style="border-bottom:1px solid #e5e7eb;">
+            <td style="color:#6b7280;">Mã đơn hàng</td>
+            <td style="text-align:right;font-weight:bold;" th:text="${orderCode}">ZP2612001</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e5e7eb;">
+            <td style="color:#6b7280;">Khoản thanh toán</td>
+            <td style="text-align:right;" th:text="${purpose}">Thanh toán toàn bộ</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e5e7eb;">
+            <td style="color:#6b7280;">Số tiền</td>
+            <td style="text-align:right;font-weight:bold;color:#2f6b3a;" th:text="${amount}">120.000 ₫</td>
+        </tr>
+        <tr style="border-bottom:1px solid #e5e7eb;">
+            <td style="color:#6b7280;">Mã giao dịch VNPay</td>
+            <td style="text-align:right;" th:text="${gatewayTxnNo}">14012345</td>
+        </tr>
+        <tr>
+            <td style="color:#6b7280;">Thời gian</td>
+            <td style="text-align:right;" th:text="${paidAt}">10:15 06/12/2026</td>
+        </tr>
+    </table>
+    <p th:if="${remaining != null}">Số tiền còn lại cần thanh toán: <strong th:text="${remaining}">0 ₫</strong>.</p>
+    <p th:if="${remaining == null}">Vé điện tử (mã QR) sẽ được gửi trong email riêng.</p>
+    <p style="font-size:13px;color:#6b7280;">Vé mua online không hoàn tiền và không tách vé.</p>
+</section>
+</body>
+</html>

@@ -69,6 +69,8 @@ Integration tests run against a real embedded PostgreSQL, the same database engi
 | `SPRING_MAIL_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD` | – | SMTP; when unset, emails go to the log |
 | `MAIL_FROM` | `ZooPass <no-reply@zoopass.test>` | Sender address |
 | `UPLOAD_DIR` | `uploads` (Docker: `/app/uploads` volume) | Where proof documents are stored; never served publicly |
+| `VNPAY_TMN_CODE` / `VNPAY_HASH_SECRET` | – | VNPay sandbox merchant code and secret ([register](https://sandbox.vnpayment.vn/devreg/)); when unset, online payment returns 422 |
+| `VNPAY_RETURN_URL` | `http://localhost:8080/api/v1/payments/vnpay/return` | Public URL of the return endpoint (set to the deployed API) |
 | `PORT` | `8080` | HTTP port (Render/Railway set it) |
 | `LOG_FILE` | `logs/zoopass.log` | Rolling log file (daily / 10 MB, 14 days) |
 
