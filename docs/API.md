@@ -161,7 +161,7 @@ What the order owes decides the payment:
 | Order status | Purpose | Amount |
 |---|---|---|
 | `PENDING_PAYMENT` | `FULL` | `total_amount − paid_amount` |
-| `AWAITING_DEPOSIT` | `DEPOSIT` | group deposit (`group_bookings.deposit_amount`) − paid |
+| `APPROVED`, `AWAITING_DEPOSIT` | `DEPOSIT` | group deposit (`group_bookings.deposit_amount`) − paid |
 | `CONFIRMED`, not fully paid | `REMAINING` | `total_amount − paid_amount` |
 
 | Method | Path | Access | Description |
@@ -180,7 +180,42 @@ Flow:
    signature, merchant code and amount, and are idempotent: the first one settles the payment. On localhost VNPay
    cannot reach the IPN, so the return URL does it.
 4. A successful payment publishes `PaymentSucceededEvent(paymentId, orderId, purpose, amount)` inside the same
-   transaction. The orders module listens to it to add the amount to `paid_amount` and move the order
-   (`PENDING_PAYMENT → PAID`, `AWAITING_DEPOSIT → CONFIRMED`); the ticket is then issued as usual.
+   transaction. `OrderPaymentListener` adds the amount to `paid_amount` and moves the order through the state
+   machine: deposit → `CONFIRMED`, full or remaining amount → `PAID`. If the order was cancelled or expired while
+   the customer was paying, VNPay still gets `00`; the payment stays `SUCCESS` for staff to refund and a warning
+   is logged. After commit, a receipt email (HTML) goes to the order's contact address.
 5. The frontend page `/payment/result` reads `status` and `orderId` and can call `GET /orders/{id}/payments`
    for details. It should never trust `status` alone for anything but display.
+
+## Revenue reports (Manager, Admin)
+
+Dates are Vietnam calendar days (`yyyy-MM-dd`), both inclusive, at most 366 days; the default is the last 30 days.
+Revenue is money received: `SUCCESS` payments, by the Vietnam date they were paid.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/reports/revenue?from=&to=&groupBy=DAY\|MONTH` | `{summary, groupBy, series}`. `summary`: `totalRevenue`, `payments`, `orders`, `averagePerOrder`, `byOrderType[]`, `byPurpose[]` (`{key, payments, revenue}`). `series`: one `{period, orders, payments, revenue}` per day or month, empty periods with 0 (ready for a chart) |
+| GET | `/reports/revenue/by-product?from=&to=` | `[{kind: TICKET\|COMBO, code, name, quantity, sales}]` for fully paid orders (`PAID`, `COMPLETED`) by visit date, best sellers first |
+| GET | `/reports/revenue/export?from=&to=&groupBy=` | The series as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly), downloaded as `zoopass-revenue-<from>_<to>.csv` |
+
+## Emails and background jobs
+
+HTML emails are Thymeleaf templates in `backend/src/main/resources/templates/email/` sharing `layout.html`
+(inline styles for email clients). Each is sent as HTML with a plain-text alternative.
+
+| Template | Sent when |
+|---|---|
+| `verify-email` | Registration, resend verification |
+| `reset-password` | Forgot password |
+| `payment-receipt` | A VNPay payment is committed (shows the remaining amount for group deposits) |
+| `visit-reminder` | 18:00 the day before the visit, for `PAID` / `CONFIRMED` orders |
+
+Background jobs (`ScheduledJobs`, zoo time; crons under `app.jobs.*`, `-` switches one off):
+
+| Job | Default | What it does |
+|---|---|---|
+| Unpaid order expiry (`OrderExpiryJob`) | every minute | `PENDING_PAYMENT` past its deadline → `EXPIRED` |
+| Visit reminders | 18:00 daily | Email tomorrow's visitors |
+| Group expiry | 00:05 daily | `APPROVED` / `AWAITING_DEPOSIT` group orders past their visit date → `EXPIRED` |
+| Stale payments | hourly | VNPay links still `PENDING` after a day → `CANCELLED` |
+| Token cleanup | 03:30 daily | Delete used or expired login, verification and reset tokens older than 7 days |
