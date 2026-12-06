@@ -134,7 +134,7 @@ class VerificationReviewTest {
 
     @Test
     void staffCannotApproveTheirOwnUpload() throws Exception {
-        long ownBooking = new TestBookings(jdbc).groupBooking(staff.getId(), "SUBMITTED");
+        long ownBooking = new TestBookings(jdbc).groupBooking(staff.getId(), "PENDING_VERIFICATION");
         String location = mockMvc.perform(upload(ownBooking, pdf("mine.pdf"), "OTHER")
                         .header(HttpHeaders.AUTHORIZATION, staffBearer))
                 .andExpect(status().isCreated())
@@ -143,6 +143,21 @@ class VerificationReviewTest {
 
         mockMvc.perform(review(documentId, "{\"approved\":true}", staffBearer))
                 .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void documentsCanOnlyBeReviewedWhileTheOrderAwaitsVerification() throws Exception {
+        long documentId = uploadDocument();
+        // e.g. another document was enough and the order has already been approved
+        jdbc.update("UPDATE orders SET status = 'APPROVED' "
+                + "WHERE id = (SELECT order_id FROM group_bookings WHERE id = ?)", bookingId);
+
+        mockMvc.perform(review(documentId, "{\"approved\":true}", staffBearer))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("BUSINESS_RULE_VIOLATION"));
+        assertThat(events.stream(VerificationReviewedEvent.class)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT status FROM verifications WHERE id = ?", String.class, documentId))
+                .isEqualTo("PENDING");
     }
 
     private long uploadDocument() throws Exception {

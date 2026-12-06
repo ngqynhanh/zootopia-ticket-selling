@@ -50,12 +50,25 @@ public class GroupBookingLookup {
     }
 
     public Optional<BookingInfo> find(Long groupBookingId) {
+        return query(groupBookingId, "");
+    }
+
+    /**
+     * Same as {@link #find} but locks the group booking row until the transaction ends. Uploads and reviews
+     * of one booking then run one at a time, and so does the orders module, which locks the same row before
+     * changing the order's status.
+     */
+    public Optional<BookingInfo> findForUpdate(Long groupBookingId) {
+        return query(groupBookingId, " FOR UPDATE OF gb");
+    }
+
+    private Optional<BookingInfo> query(Long groupBookingId, String lock) {
         List<BookingInfo> rows = jdbc.query("""
                 SELECT gb.id, gb.order_id, o.user_id, o.status, gb.organization_name
                 FROM group_bookings gb
                 JOIN orders o ON o.id = gb.order_id
                 WHERE gb.id = ?
-                """,
+                """ + lock,
                 (rs, row) -> new BookingInfo(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4),
                         rs.getString(5)),
                 groupBookingId);

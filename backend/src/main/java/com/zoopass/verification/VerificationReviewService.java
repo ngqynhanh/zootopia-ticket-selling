@@ -29,6 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class VerificationReviewService {
 
+    /** Order status in which the booking's documents are reviewed (see the orders module's state machine). */
+    static final String REVIEWABLE_ORDER_STATUS = "PENDING_VERIFICATION";
+
     private final VerificationRepository repository;
     private final GroupBookingLookup bookings;
     private final ApplicationEventPublisher events;
@@ -56,10 +59,24 @@ public class VerificationReviewService {
 
     /**
      * Approves or rejects one document and publishes {@link VerificationReviewedEvent}.
-     * The row is locked while deciding, so two staff members cannot review the same document at once.
+     * Only documents of a booking whose order is waiting for verification can be decided: once the order
+     * has been approved, cancelled or paid, a late decision must not reach the order state machine.
+     * The booking and the document are locked while deciding, so two staff members cannot review at once.
      */
     @Transactional
     public VerificationResponse review(CurrentUser reviewer, Long id, ReviewRequests.Review request) {
+        Long groupBookingId = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("minh chứng", id))
+                .getGroupBookingId();
+        if (groupBookingId != null) {
+            // Lock the booking first, in the same order as uploads, so the two cannot deadlock.
+            String orderStatus = bookings.findForUpdate(groupBookingId)
+                    .orElseThrow(() -> new ResourceNotFoundException("đơn đoàn", groupBookingId))
+                    .orderStatus();
+            if (!REVIEWABLE_ORDER_STATUS.equals(orderStatus)) {
+                throw new BusinessRuleException("Đơn đoàn này không còn chờ duyệt minh chứng");
+            }
+        }
         Verification verification = repository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("minh chứng", id));
         if (!verification.isPending()) {

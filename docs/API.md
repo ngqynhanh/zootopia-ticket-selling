@@ -65,7 +65,7 @@ Every list returns:
 | GET | `/verifications/{id}/file` | Owner, Staff+ | The file itself (inline, `Cache-Control: no-store`) |
 | DELETE | `/verifications/{id}` | Uploader | Only while still pending |
 | GET | `/verifications?status=&documentType=&groupBookingId=&uploadedBy=&from=&to=` | Staff, Manager, Admin | Review queue (default: pending, oldest first) with organization name |
-| PATCH | `/verifications/{id}/review` | Staff, Manager, Admin | `{approved, note}`; note required to reject; not on your own upload |
+| PATCH | `/verifications/{id}/review` | Staff, Manager, Admin | `{approved, note}`; note required to reject; not on your own upload; only while the order is `PENDING_VERIFICATION` (else 422) |
 
 ## Proof-document review → booking status
 
