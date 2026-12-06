@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: email(~{::title}, ~{::section})}">
+<head><title>Nhắc lịch tham quan</title></head>
+<body>
+<section>
+    <p>Xin chào <strong th:text="${name}">Nguyễn Văn A</strong>,</p>
+    <p>Hẹn gặp bạn tại Thảo Cầm Viên vào <strong th:text="${date}">thứ bảy, 12/12/2026</strong>
+        (đơn <strong th:text="${orderCode}">ZP2612001</strong>).</p>
+    <ul style="padding-left:20px;">
+        <li>Giờ mở cửa: 7:00 – 18:30.</li>
+        <li>Cổng vào: cổng chính hoặc cổng phụ Nguyễn Bỉnh Khiêm, cổng Nguyễn Thị Minh Khai.</li>
+        <li>Gửi xe máy tại cổng chính và cổng Nguyễn Thị Minh Khai; ô tô gửi tại cổng phụ Nguyễn Bỉnh Khiêm.</li>
+        <li>Mang theo mã QR vé điện tử; mỗi lần quét cho tối đa 4 người vào.</li>
+    </ul>
+    <p style="font-size:13px;color:#6b7280;">Chúc bạn và gia đình có một ngày tham quan vui vẻ!</p>
+</section>
+</body>
+</html>

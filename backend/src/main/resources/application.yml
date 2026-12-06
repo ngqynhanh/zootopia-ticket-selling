@@ -54,6 +54,12 @@ app:
   # Links in emails point to the React app.
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   mail-from: ${MAIL_FROM:ZooPass <no-reply@zoopass.test>}
+  # Background jobs (zoo time). Use "-" to switch one off.
+  jobs:
+    visit-reminder-cron: "0 0 18 * * *"
+    group-expiry-cron: "0 5 0 * * *"
+    stale-payment-cron: "0 0 * * * *"
+    token-cleanup-cron: "0 30 3 * * *"
   # VNPay sandbox: register at https://sandbox.vnpayment.vn/devreg/ to get the code and secret.
   vnpay:
     tmn-code: ${VNPAY_TMN_CODE:}
