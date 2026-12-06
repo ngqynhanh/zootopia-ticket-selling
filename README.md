@@ -41,6 +41,7 @@ Running without Docker is described in [backend/README.md](backend/README.md).
 | Member | Role |
 |---|---|
 | Nguyễn Quỳnh Anh | Backend & database |
+| Đoàn Hiển Long | Backend (joined in week 3) |
 | Nguyễn Ngọc Phương Như | Frontend & UI |
 
 ## Status
