@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -25,9 +25,10 @@ import { useAuth } from '../../context/AuthContext';
 import type { AdminUser } from '../../types/admin';
 import type { PageResponse, Role } from '../../types/api';
 import { formatDateTime } from '../../utils/format';
+import { todayLocal } from '../../utils/format';
 
-const TODAY_ISO = new Date().toISOString().split('T')[0];
 const ROLES: Role[] = ['CUSTOMER', 'STAFF', 'MANAGER', 'ADMIN'];
+const [today] = useState(todayLocal);
 
 const createUserSchema = z.object({
   email: z
@@ -71,7 +72,7 @@ const editUserSchema = z.object({
   dateOfBirth: z
     .string()
     .refine(
-      (val) => val === '' || val < TODAY_ISO,
+      (val) => val === '' || val < todayLocal(),
       'Ngày sinh phải ở trong quá khứ.'
     ),
 });
@@ -170,37 +171,51 @@ export function AdminUsersPage() {
     return () => window.clearTimeout(timer);
   }, [filters]);
 
-  const fetchUsers = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getUsers({
-        q: debouncedFilters.q,
-        role: debouncedFilters.role,
-        active:
-          debouncedFilters.active === '' ? undefined : debouncedFilters.active === 'true',
-        emailVerified:
-          debouncedFilters.emailVerified === ''
-            ? undefined
-            : debouncedFilters.emailVerified === 'true',
-        createdFrom: toStartOfDayIso(debouncedFilters.createdFrom),
-        createdTo: toNextDayIso(debouncedFilters.createdTo),
-        sort: debouncedFilters.sort || undefined,
-        page,
-        size,
-      });
-      setData(res);
-    } catch (err) {
-      const apiErr = getApiError(err);
-      setError(apiErr?.message || 'Không thể tải danh sách người dùng.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedFilters, page, size]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    void fetchUsers();
-  }, [fetchUsers]);
+    const controller = new AbortController();
+
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await adminApi.getUsers(
+          {
+            q: debouncedFilters.q,
+            role: debouncedFilters.role,
+            active:
+              debouncedFilters.active === '' ? undefined : debouncedFilters.active === 'true',
+            emailVerified:
+              debouncedFilters.emailVerified === ''
+                ? undefined
+                : debouncedFilters.emailVerified === 'true',
+            createdFrom: toStartOfDayIso(debouncedFilters.createdFrom),
+            createdTo: toNextDayIso(debouncedFilters.createdTo),
+            sort: debouncedFilters.sort || undefined,
+            page,
+            size,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setData(res);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const apiErr = getApiError(err);
+        setError(apiErr?.message || 'Không thể tải danh sách người dùng.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [debouncedFilters, page, size, reloadKey]);
 
   const openCreateModal = () => {
     setCreateError(null);
@@ -239,7 +254,7 @@ export function AdminUsersPage() {
         type: 'success',
         text: `Đã tạo tài khoản ${values.email.trim()} (${values.role}). Tài khoản đã được xác thực sẵn.`,
       });
-      await fetchUsers();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       if (!apiErr) {
@@ -283,7 +298,7 @@ export function AdminUsersPage() {
         text: `Đã cập nhật hồ sơ của "${values.fullName.trim()}".`,
       });
       setEditingUser(null);
-      await fetchUsers();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       if (apiErr?.code === 'VALIDATION_FAILED' && apiErr.errors?.length) {
@@ -315,7 +330,7 @@ export function AdminUsersPage() {
           : `Đã vô hiệu hóa tài khoản ${statusTarget.email}.`,
       });
       setStatusTarget(null);
-      await fetchUsers();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
@@ -339,7 +354,7 @@ export function AdminUsersPage() {
         text: `Đã đổi vai trò của ${roleTarget.user.email} thành ${roleTarget.nextRole}.`,
       });
       setRoleTarget(null);
-      await fetchUsers();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
@@ -471,7 +486,7 @@ export function AdminUsersPage() {
             <input
               id="user-from"
               type="date"
-              max={TODAY_ISO}
+              max={today}
               value={filters.createdFrom}
               onChange={(e) => setFilters((prev) => ({ ...prev, createdFrom: e.target.value }))}
               title="Ngày tạo từ"
@@ -486,7 +501,7 @@ export function AdminUsersPage() {
             <input
               id="user-to"
               type="date"
-              max={TODAY_ISO}
+              max={today}
               value={filters.createdTo}
               onChange={(e) => setFilters((prev) => ({ ...prev, createdTo: e.target.value }))}
               title="Ngày tạo đến"
@@ -534,7 +549,7 @@ export function AdminUsersPage() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void fetchUsers()}
+            onClick={reload}
             className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
           >
             Thử lại
@@ -1003,7 +1018,7 @@ export function AdminUsersPage() {
                 <input
                   id="eu-dob"
                   type="date"
-                  max={TODAY_ISO}
+                  max={today}
                   {...editForm.register('dateOfBirth')}
                   className={`w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 ${
                     editForm.formState.errors.dateOfBirth

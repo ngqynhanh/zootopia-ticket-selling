@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -179,33 +179,47 @@ export function AdminTicketsPage() {
     return () => window.clearTimeout(timer);
   }, [filters]);
 
-  const fetchTickets = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await catalogApi.getTicketTypes({
-        q: debouncedFilters.q,
-        category: debouncedFilters.category,
-        active:
-          debouncedFilters.active === '' ? undefined : debouncedFilters.active === 'true',
-        minPrice: parseOptionalNum(debouncedFilters.minPrice),
-        maxPrice: parseOptionalNum(debouncedFilters.maxPrice),
-        sort: debouncedFilters.sort || undefined,
-        page,
-        size,
-      });
-      setData(res);
-    } catch (err) {
-      const apiErr = getApiError(err);
-      setError(apiErr?.message || 'Không thể tải danh sách loại vé.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedFilters, page, size]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    void fetchTickets();
-  }, [fetchTickets]);
+    const controller = new AbortController();
+
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await catalogApi.getTicketTypes(
+          {
+            q: debouncedFilters.q,
+            category: debouncedFilters.category,
+            active:
+              debouncedFilters.active === '' ? undefined : debouncedFilters.active === 'true',
+            minPrice: parseOptionalNum(debouncedFilters.minPrice),
+            maxPrice: parseOptionalNum(debouncedFilters.maxPrice),
+            sort: debouncedFilters.sort || undefined,
+            page,
+            size,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setData(res);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const apiErr = getApiError(err);
+        setError(apiErr?.message || 'Không thể tải danh sách loại vé.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [debouncedFilters, page, size, reloadKey]);
 
   const openCreateModal = () => {
     setEditingTicket(null);
@@ -266,7 +280,7 @@ export function AdminTicketsPage() {
       }
       setIsModalOpen(false);
       setEditingTicket(null);
-      await fetchTickets();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       if (!apiErr) {
@@ -306,7 +320,7 @@ export function AdminTicketsPage() {
         text: `Đã ẩn loại vé "${deleteTarget.name}" (Soft Delete). Bạn có thể khôi phục bất cứ lúc nào.`,
       });
       setDeleteTarget(null);
-      await fetchTickets();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
@@ -325,7 +339,7 @@ export function AdminTicketsPage() {
     try {
       await catalogApi.restoreTicketType(ticket.id);
       setFeedback({ type: 'success', text: `Đã khôi phục loại vé "${ticket.name}".` });
-      await fetchTickets();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
@@ -496,7 +510,7 @@ export function AdminTicketsPage() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void fetchTickets()}
+            onClick={reload}
             className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
           >
             Thử lại

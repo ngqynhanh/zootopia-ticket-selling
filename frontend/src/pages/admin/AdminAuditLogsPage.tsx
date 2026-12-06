@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ClipboardList, Eye, Loader2, RotateCcw, X } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { getApiError } from '../../api/client';
@@ -7,9 +7,9 @@ import { Pagination } from '../../components/ui/Pagination';
 import type { AuditLogItem } from '../../types/admin';
 import type { PageResponse } from '../../types/api';
 import { formatDateTime } from '../../utils/format';
+import { todayLocal } from '../../utils/format';
 
-const TODAY_ISO = new Date().toISOString().split('T')[0];
-
+const [today] = useState(todayLocal);
 interface FiltersState {
   actorId: string;
   action: string;
@@ -78,33 +78,47 @@ export function AdminAuditLogsPage() {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [selectedLog]);
 
-  const fetchLogs = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getAuditLogs({
-        actorId: parsePositiveInt(debouncedFilters.actorId),
-        action: debouncedFilters.action,
-        entityType: debouncedFilters.entityType,
-        entityId: parsePositiveInt(debouncedFilters.entityId),
-        from: toStartOfDayIso(debouncedFilters.from),
-        to: toNextDayIso(debouncedFilters.to),
-        sort: debouncedFilters.sort || undefined,
-        page,
-        size,
-      });
-      setData(res);
-    } catch (err) {
-      const apiErr = getApiError(err);
-      setError(apiErr?.message || 'Không thể tải nhật ký hệ thống.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedFilters, page, size]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    void fetchLogs();
-  }, [fetchLogs]);
+    const controller = new AbortController();
+
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await adminApi.getAuditLogs(
+          {
+            actorId: parsePositiveInt(debouncedFilters.actorId),
+            action: debouncedFilters.action,
+            entityType: debouncedFilters.entityType,
+            entityId: parsePositiveInt(debouncedFilters.entityId),
+            from: toStartOfDayIso(debouncedFilters.from),
+            to: toNextDayIso(debouncedFilters.to),
+            sort: debouncedFilters.sort || undefined,
+            page,
+            size,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setData(res);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const apiErr = getApiError(err);
+        setError(apiErr?.message || 'Không thể tải nhật ký hệ thống.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [debouncedFilters, page, size, reloadKey]);
 
   const hasActiveFilters =
     filters.actorId !== '' ||
@@ -168,7 +182,7 @@ export function AdminAuditLogsPage() {
 
           <input
             type="date"
-            max={TODAY_ISO}
+            max={today}
             value={filters.from}
             onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value }))}
             title="Từ ngày"
@@ -178,7 +192,7 @@ export function AdminAuditLogsPage() {
 
           <input
             type="date"
-            max={TODAY_ISO}
+            max={today}
             value={filters.to}
             onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value }))}
             title="Đến ngày"
@@ -225,7 +239,7 @@ export function AdminAuditLogsPage() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void fetchLogs()}
+            onClick={reload}
             className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
           >
             Thử lại

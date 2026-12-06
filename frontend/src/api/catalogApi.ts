@@ -14,10 +14,12 @@ import { cleanParams } from '../utils/format';
 export const catalogApi = {
   // --- Ticket Types ---
   getTicketTypes: async (
-    params: TicketTypeSearchParams = {}
+    params: TicketTypeSearchParams = {},
+    signal?: AbortSignal
   ): Promise<PageResponse<TicketType>> => {
     const res = await apiClient.get<PageResponse<TicketType>>('/ticket-types', {
       params: cleanParams(params),
+      signal,
     });
     return res.data;
   },
@@ -47,9 +49,10 @@ export const catalogApi = {
   },
 
   // --- Combos ---
-  getCombos: async (params: ComboSearchParams = {}): Promise<PageResponse<Combo>> => {
+  getCombos: async (params: ComboSearchParams = {}, signal?: AbortSignal): Promise<PageResponse<Combo>> => {
     const res = await apiClient.get<PageResponse<Combo>>('/combos', {
       params: cleanParams(params),
+      signal,
     });
     return res.data;
   },

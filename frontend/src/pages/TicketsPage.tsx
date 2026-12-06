@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -94,34 +94,50 @@ export function TicketsPage() {
     return () => window.clearTimeout(timer);
   }, [filters]);
 
-  const fetchTickets = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await catalogApi.getTicketTypes({
-        q: debouncedFilters.q,
-        category: debouncedFilters.category,
-        minPrice: parseOptionalNumber(debouncedFilters.minPrice),
-        maxPrice: parseOptionalNumber(debouncedFilters.maxPrice),
-        heightCm: parseOptionalNumber(debouncedFilters.heightCm),
-        sort: debouncedFilters.sort || undefined,
-        page,
-        size,
-      });
-      setData(res);
-    } catch (err) {
-      const apiErr = getApiError(err);
-      setError(
-        apiErr?.message || 'Không thể tải danh sách vé lúc này. Vui lòng kiểm tra kết nối máy chủ.'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedFilters, page, size]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    void fetchTickets();
-  }, [fetchTickets]);
+    const controller = new AbortController();
+
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await catalogApi.getTicketTypes(
+          {
+            q: debouncedFilters.q,
+            category: debouncedFilters.category,
+            active: true,
+            minPrice: parseOptionalNumber(debouncedFilters.minPrice),
+            maxPrice: parseOptionalNumber(debouncedFilters.maxPrice),
+            heightCm: parseOptionalNumber(debouncedFilters.heightCm),
+            sort: debouncedFilters.sort || undefined,
+            page,
+            size,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setData(res);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const apiErr = getApiError(err);
+        setError(
+          apiErr?.message ||
+            'Không thể tải danh sách vé lúc này. Vui lòng kiểm tra kết nối máy chủ.'
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [debouncedFilters, page, size, reloadKey]);
 
   const hasActiveFilters =
     filters.q !== '' ||
@@ -324,7 +340,7 @@ export function TicketsPage() {
           </div>
           <button
             type="button"
-            onClick={() => void fetchTickets()}
+            onClick={reload}
             className="px-3.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 self-start sm:self-auto"
           >
             Thử lại

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -169,33 +169,47 @@ export function AdminCombosPage() {
     return () => window.clearTimeout(timer);
   }, [filters]);
 
-  const fetchCombos = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await catalogApi.getCombos({
-        q: debouncedFilters.q,
-        active:
-          debouncedFilters.active === '' ? undefined : debouncedFilters.active === 'true',
-        minPrice: parseOptionalNum(debouncedFilters.minPrice),
-        maxPrice: parseOptionalNum(debouncedFilters.maxPrice),
-        maxDuration: parseOptionalNum(debouncedFilters.maxDuration),
-        sort: debouncedFilters.sort || undefined,
-        page,
-        size,
-      });
-      setData(res);
-    } catch (err) {
-      const apiErr = getApiError(err);
-      setError(apiErr?.message || 'Không thể tải danh sách combo.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedFilters, page, size]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    void fetchCombos();
-  }, [fetchCombos]);
+    const controller = new AbortController();
+
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await catalogApi.getCombos(
+          {
+            q: debouncedFilters.q,
+            active:
+              debouncedFilters.active === '' ? undefined : debouncedFilters.active === 'true',
+            minPrice: parseOptionalNum(debouncedFilters.minPrice),
+            maxPrice: parseOptionalNum(debouncedFilters.maxPrice),
+            maxDuration: parseOptionalNum(debouncedFilters.maxDuration),
+            sort: debouncedFilters.sort || undefined,
+            page,
+            size,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setData(res);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const apiErr = getApiError(err);
+        setError(apiErr?.message || 'Không thể tải danh sách combo.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [debouncedFilters, page, size, reloadKey]);
 
   const openCreateModal = () => {
     setEditingCombo(null);
@@ -252,7 +266,7 @@ export function AdminCombosPage() {
       }
       setIsModalOpen(false);
       setEditingCombo(null);
-      await fetchCombos();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       if (!apiErr) {
@@ -292,7 +306,7 @@ export function AdminCombosPage() {
         text: `Đã ẩn combo "${deleteTarget.name}" (Soft Delete).`,
       });
       setDeleteTarget(null);
-      await fetchCombos();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
@@ -311,7 +325,7 @@ export function AdminCombosPage() {
     try {
       await catalogApi.restoreCombo(combo.id);
       setFeedback({ type: 'success', text: `Đã khôi phục combo "${combo.name}".` });
-      await fetchCombos();
+      reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
@@ -477,7 +491,7 @@ export function AdminCombosPage() {
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void fetchCombos()}
+            onClick={reload}
             className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
           >
             Thử lại

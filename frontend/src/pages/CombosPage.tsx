@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Clock,
@@ -87,35 +87,50 @@ export function CombosPage() {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [selectedCombo]);
 
-  const fetchCombos = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await catalogApi.getCombos({
-        q: debouncedFilters.q,
-        minPrice: parseOptionalNumber(debouncedFilters.minPrice),
-        maxPrice: parseOptionalNumber(debouncedFilters.maxPrice),
-        maxDuration: parseOptionalNumber(debouncedFilters.maxDuration),
-        groupSize: parseOptionalNumber(debouncedFilters.groupSize),
-        age: parseOptionalNumber(debouncedFilters.age),
-        sort: debouncedFilters.sort || undefined,
-        page,
-        size,
-      });
-      setData(res);
-    } catch (err) {
-      const apiErr = getApiError(err);
-      setError(
-        apiErr?.message || 'Không thể tải danh sách combo trải nghiệm. Vui lòng thử lại sau.'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [debouncedFilters, page, size]);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    void fetchCombos();
-  }, [fetchCombos]);
+    const controller = new AbortController();
+
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await catalogApi.getCombos(
+          {
+            q: debouncedFilters.q,
+            active: true,
+            minPrice: parseOptionalNumber(debouncedFilters.minPrice),
+            maxPrice: parseOptionalNumber(debouncedFilters.maxPrice),
+            maxDuration: parseOptionalNumber(debouncedFilters.maxDuration),
+            groupSize: parseOptionalNumber(debouncedFilters.groupSize),
+            age: parseOptionalNumber(debouncedFilters.age),
+            sort: debouncedFilters.sort || undefined,
+            page,
+            size,
+          },
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          setData(res);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const apiErr = getApiError(err);
+        setError(
+          apiErr?.message || 'Không thể tải danh sách combo trải nghiệm. Vui lòng thử lại sau.'
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [debouncedFilters, page, size, reloadKey]);
 
   const hasActiveFilters = Object.values(filters).some((val) => val !== '');
 
@@ -264,7 +279,7 @@ export function CombosPage() {
           </div>
           <button
             type="button"
-            onClick={() => void fetchCombos()}
+            onClick={reload}
             className="px-3.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 self-start sm:self-auto"
           >
             Thử lại

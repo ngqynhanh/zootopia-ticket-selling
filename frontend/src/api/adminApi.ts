@@ -12,9 +12,10 @@ import { cleanParams } from '../utils/format';
 
 export const adminApi = {
   // --- Users (Admin) ---
-  getUsers: async (params: AdminUserSearchParams = {}): Promise<PageResponse<AdminUser>> => {
+  getUsers: async (params: AdminUserSearchParams = {}, signal?: AbortSignal): Promise<PageResponse<AdminUser>> => {
     const res = await apiClient.get<PageResponse<AdminUser>>('/users', {
       params: cleanParams(params),
+      signal,
     });
     return res.data;
   },
@@ -45,11 +46,10 @@ export const adminApi = {
   },
 
   // --- Audit Logs (Admin) ---
-  getAuditLogs: async (
-    params: AuditLogSearchParams = {}
-  ): Promise<PageResponse<AuditLogItem>> => {
+  getAuditLogs: async (params: AuditLogSearchParams = {}, signal?: AbortSignal): Promise<PageResponse<AuditLogItem>> => {
     const res = await apiClient.get<PageResponse<AuditLogItem>>('/audit-logs', {
       params: cleanParams(params),
+      signal,
     });
     return res.data;
   },
