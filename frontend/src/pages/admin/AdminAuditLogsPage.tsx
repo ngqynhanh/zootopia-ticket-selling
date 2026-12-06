@@ -8,8 +8,6 @@ import type { AuditLogItem } from '../../types/admin';
 import type { PageResponse } from '../../types/api';
 import { formatDateTime } from '../../utils/format';
 import { todayLocal } from '../../utils/format';
-
-const [today] = useState(todayLocal);
 interface FiltersState {
   actorId: string;
   action: string;
@@ -51,6 +49,7 @@ function toNextDayIso(dateStr: string): string | undefined {
 }
 
 export function AdminAuditLogsPage() {
+  const [today] = useState(todayLocal);
   const [filters, setFilters] = useState<FiltersState>(INITIAL_FILTERS);
   const [debouncedFilters, setDebouncedFilters] = useState<FiltersState>(INITIAL_FILTERS);
   const [page, setPage] = useState(0);
