@@ -21,8 +21,6 @@ import java.util.Set;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -80,9 +78,11 @@ public class VerificationService {
             Verification saved = repository.saveAndFlush(new Verification(user.id(), groupBookingId,
                     booking.orderId(), type, key, checked.safeOriginalName(), checked.type().mimeType(),
                     (int) checked.size()));
-            auditLog.record(AuditAction.DOCUMENT_UPLOADED, ENTITY, saved.getId(), null,
-                    Map.of("groupBookingId", groupBookingId, "documentType", type,
-                            "fileName", checked.safeOriginalName()));
+            Map<String, Object> audit = Map.of("groupBookingId", groupBookingId, "documentType", type,
+                    "fileName", checked.safeOriginalName());
+            // The audit log commits on its own: only record the upload once it is really saved.
+            AfterTransaction.onCommit(() ->
+                    auditLog.record(AuditAction.DOCUMENT_UPLOADED, ENTITY, saved.getId(), null, audit));
             return VerificationResponse.from(saved);
         } catch (RuntimeException ex) {
             // The database row was not created: do not leave an orphan file behind.
@@ -128,15 +128,10 @@ public class VerificationService {
         repository.delete(verification);
         // Remove the file only once the row is really gone, so a rollback never leaves a row without its file.
         String key = verification.getStorageKey();
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                storage.delete(key);
-            }
-        });
-        auditLog.record(AuditAction.DOCUMENT_DELETED, ENTITY, id, Map.of(
-                "groupBookingId", verification.getGroupBookingId(),
-                "fileName", verification.getOriginalFileName()), null);
+        AfterTransaction.onCommit(() -> storage.delete(key));
+        Map<String, Object> audit = Map.of("groupBookingId", verification.getGroupBookingId(),
+                "fileName", verification.getOriginalFileName());
+        AfterTransaction.onCommit(() -> auditLog.record(AuditAction.DOCUMENT_DELETED, ENTITY, id, audit, null));
     }
 
     Verification find(Long id) {

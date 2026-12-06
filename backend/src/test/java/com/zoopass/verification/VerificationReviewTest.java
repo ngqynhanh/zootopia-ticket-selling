@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.zoopass.security.CurrentUser;
 import com.zoopass.security.JwtService;
 import com.zoopass.support.IntegrationTest;
 import com.zoopass.support.TestBookings;
@@ -19,6 +20,7 @@ import com.zoopass.support.TestUsers;
 import com.zoopass.user.Role;
 import com.zoopass.user.User;
 import com.zoopass.user.UserRepository;
+import com.zoopass.verification.dto.ReviewRequests;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -47,6 +51,10 @@ class VerificationReviewTest {
     private JdbcTemplate jdbc;
     @Autowired
     private ApplicationEvents events;
+    @Autowired
+    private VerificationReviewService reviewService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private TestUsers users;
     private String ownerBearer;
@@ -158,6 +166,21 @@ class VerificationReviewTest {
         assertThat(events.stream(VerificationReviewedEvent.class)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT status FROM verifications WHERE id = ?", String.class, documentId))
                 .isEqualTo("PENDING");
+    }
+
+    @Test
+    void aRolledBackReviewLeavesNoAuditEntry() throws Exception {
+        long documentId = uploadDocument();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            reviewService.review(CurrentUser.from(staff), documentId, new ReviewRequests.Review(true, null));
+            tx.setRollbackOnly(); // e.g. the order module's listener failed
+        });
+
+        assertThat(jdbc.queryForObject("SELECT status FROM verifications WHERE id = ?", String.class, documentId))
+                .isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE action = 'DOCUMENT_REVIEWED' "
+                + "AND entity_id = ?", Integer.class, documentId)).isZero();
     }
 
     private long uploadDocument() throws Exception {

@@ -88,10 +88,12 @@ public class VerificationReviewService {
         String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
         verification.review(request.approved(), note, reviewer.id(), clock.instant());
 
-        auditLog.record(AuditAction.DOCUMENT_REVIEWED, VerificationService.ENTITY, id,
-                Map.of("status", VerificationStatus.PENDING),
-                note == null ? Map.of("status", verification.getStatus())
-                        : Map.of("status", verification.getStatus(), "note", note));
+        Map<String, Object> newValue = note == null ? Map.of("status", verification.getStatus())
+                : Map.of("status", verification.getStatus(), "note", note);
+        // Recorded after commit: if the order module's listener fails, the decision is rolled back and must
+        // not appear in the audit trail.
+        AfterTransaction.onCommit(() -> auditLog.record(AuditAction.DOCUMENT_REVIEWED, VerificationService.ENTITY,
+                id, Map.of("status", VerificationStatus.PENDING), newValue));
         events.publishEvent(new VerificationReviewedEvent(id, verification.getGroupBookingId(),
                 verification.getOrderId(), request.approved(), note, reviewer.id()));
         return VerificationResponse.from(verification);
