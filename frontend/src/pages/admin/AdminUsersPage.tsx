@@ -28,7 +28,6 @@ import { formatDateTime } from '../../utils/format';
 import { todayLocal } from '../../utils/format';
 
 const ROLES: Role[] = ['CUSTOMER', 'STAFF', 'MANAGER', 'ADMIN'];
-const [today] = useState(todayLocal);
 
 const createUserSchema = z.object({
   email: z
@@ -116,6 +115,7 @@ function toNextDayIso(dateStr: string): string | undefined {
 
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
+  const [today] = useState(todayLocal);
 
   const [filters, setFilters] = useState<FiltersState>(INITIAL_FILTERS);
   const [debouncedFilters, setDebouncedFilters] = useState<FiltersState>(INITIAL_FILTERS);
