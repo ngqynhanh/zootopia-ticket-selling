@@ -60,6 +60,63 @@ Every list returns:
 | GET, POST, PUT, DELETE, PATCH restore | `/combos…` | As ticket types | Combo CRUD |
 | GET | `/settings/public` | Public | Opening hours, sales cut-off, group size, deposit % |
 
+## Orders and group bookings (week 3)
+
+All require login. Prices, discounts and the deposit are computed on the server from the catalog and
+`group_policies`; a request only says what and how many.
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| POST | `/orders` | Customer | Individual order → `PENDING_PAYMENT`, pay within `order.payment_timeout_minutes` (15) |
+| POST | `/group-bookings` | Customer | Group order → `PENDING_VERIFICATION` (categories needing documents) or `AWAITING_DEPOSIT` |
+| GET | `/group-policies` | Logged in | Group categories with their discounts, minimum size and deposit |
+| GET | `/orders/me` | Owner | Own orders, newest first; `status` filter, paging |
+| GET | `/orders` | Staff+ | All orders; filters `q` (code or email), `status`, `type`, `visitFrom`, `visitTo` |
+| GET | `/orders/{id}` | Owner, staff+ | One order with items and group details |
+| POST | `/orders/{id}/pay` | Owner | Mock payment of `nextPayment`: individual → `PAID`; group deposit → `CONFIRMED`, balance → `PAID` |
+| POST | `/orders/{id}/cancel` | Owner, staff+ | Optional body `{"reason": "..."}`; not after full payment |
+| POST | `/orders/{id}/resubmit` | Owner | Rejected group booking back to `PENDING_VERIFICATION` after new documents |
+
+Individual order body:
+
+```json
+{
+  "visitDate": "2026-12-20",
+  "items": [{ "ticketTypeId": 1, "quantity": 2 }, { "comboId": 9, "quantity": 2 }],
+  "contactEmail": "optional, defaults to the account email",
+  "contactPhone": "0901234567",
+  "policyAccepted": true
+}
+```
+
+Group booking body: `visitDate`, `category` (`PRESCHOOL`, `SOCIAL_WELFARE`, `REVOLUTIONARY_MERIT`,
+`STANDARD`), `organizationName`, `organizationAddress`, `contactName`, `contactPhone`, `contactEmail`,
+`guideLanguage` (`VI`/`EN`, or null for no guide), `note`, `policyAccepted`, and
+`items: [{ "ticketTypeId", "visitorGroup", "quantity" }]` with `visitorGroup` one of `ADULT`, `CHILD`,
+`STUDENT`, `TEACHER`, `BENEFICIARY`, `SUPPORT_STAFF`.
+
+Rules:
+
+- Visit date from today up to `booking.max_days_ahead` (30) days; today only until `ticket.sales_cutoff_time` (17:30, Vietnam time).
+- Children under 1 m (`GATE_INFANT`) need an adult ticket; each product's `min_quantity` (tours: 6) and combo participant limits apply; an order must admit at least one person.
+- Groups: at least `min_group_size` (10) gate tickets; only gate, train and tour tickets; one guide per 50 visitors (rounded up) when `guideLanguage` is set; deposit = `deposit_percent` (30%) of the total.
+- Group discounts per policy: beneficiaries and support staff get their own percentage; students the visitor discount; in preschool groups one adult/teacher is free per 10 students; train tickets get the train discount.
+
+State machine (`OrderStatus.next()`); every change is written to the audit log (`UPDATED`, entity `ORDER`)
+and published as `OrderStatusChangedEvent(orderId, orderType, from, to)`:
+
+```
+PENDING_PAYMENT → PAID → COMPLETED            (or CANCELLED / EXPIRED)
+PENDING_VERIFICATION → APPROVED → CONFIRMED → PAID → COMPLETED
+        ↑   └→ REJECTED ─resubmit─┘
+AWAITING_DEPOSIT → CONFIRMED → PAID → COMPLETED
+```
+
+Hooks for the other backend modules:
+
+- E-tickets: listen to `OrderStatusChangedEvent` and issue the ticket when `to` is `PAID` (individual) or `CONFIRMED` (group).
+- Document review: call `GroupBookingService.applyVerificationResult(groupBookingId, approved, reason, reviewerId)`; it is ignored once the order has left `PENDING_VERIFICATION`.
+
 ## Errors
 
 Every error has the same body:
