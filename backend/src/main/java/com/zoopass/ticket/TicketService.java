@@ -19,6 +19,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -36,6 +38,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class TicketService {
 
     static final String ENTITY = "TICKET";
+    private static final Logger log = LoggerFactory.getLogger(TicketService.class);
     private static final Set<String> TICKETABLE_STATUSES = Set.of("PAID", "CONFIRMED");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -95,9 +98,13 @@ public class TicketService {
         Ticket ticket = repository.saveAndFlush(new Ticket(orderId, newToken(), order.holderName(), entries,
                 order.visitDate(), now, expiresAt));
 
-        auditLog.record(AuditAction.TICKET_ISSUED, ENTITY, ticket.getId(), null,
-                Map.of("orderId", orderId, "totalEntries", entries, "expiresAt", expiresAt.toString()));
-        sendAfterCommit(ticket, order);
+        Map<String, Object> audit = Map.of("orderId", orderId, "totalEntries", entries,
+                "expiresAt", expiresAt.toString());
+        afterCommit(() -> {
+            // The audit log writes in its own transaction: only record what has really been committed.
+            auditLog.record(AuditAction.TICKET_ISSUED, ENTITY, ticket.getId(), null, audit);
+            sendTicketEmail(ticket, order);
+        });
         return toResponse(ticket);
     }
 
@@ -139,17 +146,29 @@ public class TicketService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    /** Never email a QR for a ticket whose transaction could still roll back. */
-    private void sendAfterCommit(Ticket ticket, OrderInfo order) {
+    /**
+     * Runs {@code work} once the current transaction has committed (never for a ticket that could still roll
+     * back), or right away without a transaction. The ticket is already saved by then, so a failure here
+     * (mail, QR rendering, a missing setting) is logged rather than turning the caller's request into an error;
+     * the customer can still ask for the email again.
+     */
+    private void afterCommit(Runnable work) {
+        Runnable safe = () -> {
+            try {
+                work.run();
+            } catch (RuntimeException ex) {
+                log.error("Ticket issued, but the follow-up (audit log / e-mail) failed", ex);
+            }
+        };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    sendTicketEmail(ticket, order);
+                    safe.run();
                 }
             });
         } else {
-            sendTicketEmail(ticket, order);
+            safe.run();
         }
     }
 }

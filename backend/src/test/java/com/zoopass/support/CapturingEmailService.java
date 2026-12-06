@@ -19,6 +19,10 @@ public class CapturingEmailService implements EmailService {
 
     @Override
     public void send(String to, String subject, String body, List<Attachment> attachments) {
+        if (to.startsWith("fail-")) {
+            // Simulates a mail server that is down (SmtpEmailService only swallows mail errors).
+            throw new IllegalStateException("Mail server unavailable");
+        }
         sent.add(new Sent(to, subject, body, List.copyOf(attachments)));
     }
 
