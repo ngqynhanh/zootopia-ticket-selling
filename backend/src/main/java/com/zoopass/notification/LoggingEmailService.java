@@ -15,4 +15,10 @@ public class LoggingEmailService implements EmailService {
     public void send(String to, String subject, String body) {
         log.info("[DEV EMAIL] to={} subject={}\n{}", to, subject, body);
     }
+
+    @Override
+    public void sendHtml(String to, String subject, String text, String html) {
+        log.info("[DEV EMAIL] to={} subject={} (HTML, {} chars; text version below)\n{}", to, subject, html.length(),
+                text);
+    }
 }

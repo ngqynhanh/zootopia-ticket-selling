@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zoopass.security.JwtService;
+import com.zoopass.support.CapturingEmailService;
 import com.zoopass.support.IntegrationTest;
 import com.zoopass.support.TestUsers;
 import com.zoopass.support.VnPayCallbacks;
@@ -42,6 +43,8 @@ class OrderVnPayFlowTest {
     private JdbcTemplate jdbc;
     @Autowired
     private ObjectMapper objectMapper;
+    @Autowired
+    private CapturingEmailService mail;
 
     private String bearer;
     private final LocalDate tomorrow = LocalDate.now(OrderRules.ZOO_ZONE).plusDays(1);
@@ -62,9 +65,17 @@ class OrderVnPayFlowTest {
         assertThat(link.get("purpose").asText()).isEqualTo("FULL");
         ipn(link, "00");
 
-        order(orderId)
+        String body = order(orderId)
                 .andExpect(jsonPath("$.status").value("PAID"))
-                .andExpect(jsonPath("$.paidAmount").value(120000.0));
+                .andExpect(jsonPath("$.paidAmount").value(120000.0))
+                .andReturn().getResponse().getContentAsString();
+
+        // A receipt is emailed once the payment is committed
+        JsonNode paid = objectMapper.readTree(body);
+        assertThat(mail.to(paid.get("contactEmail").asText()))
+                .filteredOn(sent -> sent.subject().contains("Biên nhận thanh toán"))
+                .singleElement()
+                .satisfies(sent -> assertThat(sent.html()).contains(paid.get("orderCode").asText(), "120.000 ₫"));
     }
 
     @Test
