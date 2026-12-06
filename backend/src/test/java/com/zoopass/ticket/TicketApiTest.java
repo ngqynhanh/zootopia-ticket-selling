@@ -134,6 +134,27 @@ class TicketApiTest {
     }
 
     @Test
+    void statusFilterMatchesTheStatusShown() throws Exception {
+        long ticketId = issue();
+        // Past its expiry, but no job has rewritten the row yet: it is still ACTIVE in the database
+        jdbc.update("UPDATE tickets SET issued_at = now() - interval '31 days', expires_at = now() - interval '1 hour' "
+                + "WHERE id = ?", ticketId);
+
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "ACTIVE").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "EXPIRED").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("EXPIRED"));
+
+        jdbc.update("UPDATE tickets SET expires_at = now() + interval '1 day' WHERE id = ?", ticketId);
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "ACTIVE").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("ACTIVE"));
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "EXPIRED").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
     void customersWithoutOrdersHaveNoTickets() throws Exception {
         mockMvc.perform(get("/api/v1/tickets/me").header(HttpHeaders.AUTHORIZATION, users.bearer(Role.CUSTOMER)))
                 .andExpect(status().isOk())

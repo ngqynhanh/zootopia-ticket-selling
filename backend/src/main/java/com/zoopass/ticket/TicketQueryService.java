@@ -13,6 +13,7 @@ import com.zoopass.ticket.OrderLookup.OrderInfo;
 import com.zoopass.ticket.dto.TicketResponse;
 import com.zoopass.user.Role;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -49,9 +50,14 @@ public class TicketQueryService {
         if (orderIds.isEmpty()) {
             return PageResponse.of(Page.empty(pageable), ticketService::toResponse);
         }
-        Page<Ticket> page = status == null
-                ? repository.findByOrderIdIn(orderIds, pageable)
-                : repository.findByOrderIdInAndStatus(orderIds, status, pageable);
+        // Filter on the status the customer sees: an ACTIVE row past its expiry counts as EXPIRED.
+        Instant now = clock.instant();
+        Page<Ticket> page = status == null ? repository.findByOrderIdIn(orderIds, pageable)
+                : switch (status) {
+                    case ACTIVE -> repository.findUsable(orderIds, now, pageable);
+                    case EXPIRED -> repository.findExpired(orderIds, now, pageable);
+                    case USED, REVOKED -> repository.findByOrderIdInAndStatus(orderIds, status, pageable);
+                };
         return PageResponse.of(page, ticketService::toResponse);
     }
 
