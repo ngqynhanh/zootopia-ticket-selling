@@ -20,15 +20,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { MyOrdersPage } from './pages/MyOrdersPage';
-
-function PagePlaceholder({ title, description }: { title: string; description: string }) {
-  return (
-    <section className="bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-gray-200">
-      <h1 className="text-2xl font-bold text-zoo-green">{title}</h1>
-      <p className="mt-2 text-gray-600">{description}</p>
-    </section>
-  );
-}
+import { StaffDashboardPage } from './pages/StaffDashboardPage';
 
 function NotFoundPage() {
   return (
@@ -77,7 +69,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
-              
+
               <Route
                 path="/profile"
                 element={
@@ -86,16 +78,13 @@ function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route
-                path="/staff"
-                element={
-                  <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
-                    <PagePlaceholder
-                      title="Khu vực Nhân viên (Staff)"
-                      description="Hàng đợi duyệt minh chứng vé đoàn và soát vé check-in."
-                    />
-                  </ProtectedRoute>
-                }
+             <Route
+              path="/staff"
+              element={
+                <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
+                  <StaffDashboardPage />
+                </ProtectedRoute>
+              }
               />
               <Route
                 path="/admin"
