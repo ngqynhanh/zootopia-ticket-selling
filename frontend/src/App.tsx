@@ -19,6 +19,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
+import { MyOrdersPage } from './pages/MyOrdersPage';
 
 function PagePlaceholder({ title, description }: { title: string; description: string }) {
   return (
@@ -72,13 +73,11 @@ function App() {
                 path="/orders"
                 element={
                   <ProtectedRoute>
-                    <PagePlaceholder
-                      title="Vé của tôi"
-                      description="Lịch sử đơn hàng, thanh toán và mã QR vé điện tử sẽ được hoàn thiện ở Commit 3."
-                    />
+                    <MyOrdersPage />
                   </ProtectedRoute>
                 }
               />
+              
               <Route
                 path="/profile"
                 element={
