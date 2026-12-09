@@ -72,7 +72,7 @@ export function TicketsPage() {
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<PublicSettings | null>(null);
 
-  const { items: cartItems, addTicket } = useCart();
+  const { items: cartItems, addTicket, canBuy } = useCart();
   const [justAddedId, setJustAddedId] = useState<number | null>(null);
 
   const handleAddToCart = (ticket: TicketType) => {
@@ -456,7 +456,7 @@ export function TicketsPage() {
                         {formatVnd(ticket.price)}
                       </p>
                     </div>
-                    {(() => {
+                    {canBuy && (() => {
                       const inCartQty = cartItems.find((i) => i.kind === 'TICKET' && i.id === ticket.id)?.quantity ?? 0
                       const isAdded = justAddedId === ticket.id;
                       return (

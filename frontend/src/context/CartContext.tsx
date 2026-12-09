@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Combo, TicketType } from '../types/catalog';
+import { useAuth } from './AuthContext';
 
 export type CartItemKind = 'TICKET' | 'COMBO';
 
@@ -23,6 +24,8 @@ export interface CartItem {
 }
 
 interface CartContextValue {
+  /** false với STAFF / MANAGER / ADMIN: tài khoản nội bộ không mua vé. */
+  canBuy: boolean;
   items: CartItem[];
   totalItems: number;
   subtotal: number;
@@ -33,11 +36,18 @@ interface CartContextValue {
   clearCart: () => void;
 }
 
-const STORAGE_KEY = 'zoopass_cart_v2';
+// Mỗi tài khoản có giỏ riêng (khách chưa đăng nhập dùng giỏ "guest"), để đổi tài khoản không mang
+// theo giỏ của người khác.
+const STORAGE_PREFIX = 'zoopass_cart_v3';
+const GUEST = 'guest';
 
-function loadInitialCart(): CartItem[] {
+function storageKey(owner: string): string {
+  return `${STORAGE_PREFIX}:${owner}`;
+}
+
+function readCart(owner: string): CartItem[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey(owner));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as CartItem[]) : [];
@@ -46,18 +56,50 @@ function loadInitialCart(): CartItem[] {
   }
 }
 
+function writeCart(owner: string, items: CartItem[]): void {
+  try {
+    if (items.length === 0) window.localStorage.removeItem(storageKey(owner));
+    else window.localStorage.setItem(storageKey(owner), JSON.stringify(items));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
+}
+
+/**
+ * Giỏ của người vừa đăng nhập. Nếu họ chọn vé lúc chưa đăng nhập (giỏ guest) mà giỏ tài khoản đang
+ * trống, chuyển giỏ guest sang tài khoản đó.
+ */
+function cartFor(owner: string): CartItem[] {
+  const own = readCart(owner);
+  if (owner === GUEST || own.length > 0) return own;
+  const guest = readCart(GUEST);
+  if (guest.length > 0) {
+    writeCart(owner, guest);
+    writeCart(GUEST, []);
+  }
+  return guest;
+}
+
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(loadInitialCart);
+  const { user, isInitializing } = useAuth();
+  // Chờ khôi phục phiên xong mới biết giỏ của ai
+  const owner = isInitializing ? null : user ? String(user.id) : GUEST;
+  const canBuy = !user || user.role === 'CUSTOMER';
+
+  const [cartOwner, setCartOwner] = useState<string | null>(owner);
+  const [items, setItems] = useState<CartItem[]>(() => (owner ? cartFor(owner) : []));
+
+  // Đổi tài khoản (đăng nhập / đăng xuất / chuyển acc) → nạp giỏ của người mới
+  if (owner !== cartOwner) {
+    setCartOwner(owner);
+    setItems(owner ? cartFor(owner) : []);
+  }
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn localStorage
-    }
-  }, [items]);
+    if (cartOwner) writeCart(cartOwner, items);
+  }, [cartOwner, items]);
 
   const upsertItem = useCallback((entry: Omit<CartItem, 'quantity'>, stepQty?: number) => {
     setItems((prev) => {
@@ -147,6 +189,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CartContextValue>(
     () => ({
+      canBuy,
       items,
       totalItems,
       subtotal,
@@ -156,7 +199,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       clearCart,
     }),
-    [items, totalItems, subtotal, addTicket, addCombo, updateQuantity, removeItem, clearCart]
+    [canBuy, items, totalItems, subtotal, addTicket, addCombo, updateQuantity, removeItem, clearCart]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -89,8 +89,8 @@ All require login. Prices, discounts and the deposit are computed on the server 
 
 | Method | Path | Who | Notes |
 |---|---|---|---|
-| POST | `/orders` | Customer | Individual order → `PENDING_PAYMENT`, pay within `order.payment_timeout_minutes` (15) |
-| POST | `/group-bookings` | Customer | Group order → `PENDING_VERIFICATION` (categories needing documents) or `AWAITING_DEPOSIT` |
+| POST | `/orders` | Customer only (staff roles get 403) | Individual order → `PENDING_PAYMENT`, pay within `order.payment_timeout_minutes` (15) |
+| POST | `/group-bookings` | Customer only (staff roles get 403) | Group order → `PENDING_VERIFICATION` (categories needing documents) or `AWAITING_DEPOSIT` |
 | GET | `/group-policies` | Logged in | Group categories with their discounts, minimum size and deposit |
 | GET | `/orders/me` | Owner | Own orders, newest first; `status` filter, paging |
 | GET | `/orders` | Staff+ | All orders; filters `q` (code or email), `status`, `type`, `visitFrom`, `visitTo` |

@@ -143,6 +143,16 @@ class OrderApiTest {
         long id = id(create(bearer, order(tomorrow, type("GATE_ADULT"), 1)).andReturn().getResponse().getContentAsString());
         String staff = users.bearer(Role.STAFF);
 
+        // Staff accounts do not buy tickets
+        create(staff, order(tomorrow, type("GATE_ADULT"), 1)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/group-bookings").header(HttpHeaders.AUTHORIZATION, users.bearer(Role.MANAGER))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"visitDate":"%s","category":"STANDARD","organizationName":"Công ty A",
+                                 "contactName":"Anh B","contactPhone":"0901234567","policyAccepted":true,
+                                 "items":[{"ticketTypeId":%d,"visitorGroup":"ADULT","quantity":10}]}
+                                """.formatted(tomorrow, type("GATE_ADULT"))))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(get("/api/v1/orders/" + id).header(HttpHeaders.AUTHORIZATION, users.bearer(Role.CUSTOMER)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/orders/" + id)).andExpect(status().isUnauthorized());

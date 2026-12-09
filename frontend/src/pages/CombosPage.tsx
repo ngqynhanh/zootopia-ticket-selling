@@ -66,7 +66,7 @@ export function CombosPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const { items: cartItems, addCombo } = useCart();
+  const { items: cartItems, addCombo, canBuy } = useCart();
   const [justAddedId, setJustAddedId] = useState<number | null>(null);
 
   const updateFilter = <K extends keyof ComboFiltersState>(
@@ -386,27 +386,29 @@ export function CombosPage() {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleAddCombo(combo)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors shrink-0 ${
-                        isAdded
-                          ? 'bg-green-100 text-green-800'
-                          : 'bg-zoo-green text-white hover:bg-zoo-green-dark'
-                      }`}
-                    >
-                      {isAdded ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Đã thêm</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{inCartQty > 0 ? `Thêm (+${inCartQty})` : 'Thêm vào giỏ'}</span>
-                        </>
-                      )}
-                    </button>
+                    {canBuy && (
+                      <button
+                        type="button"
+                        onClick={() => handleAddCombo(combo)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors shrink-0 ${
+                          isAdded
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-zoo-green text-white hover:bg-zoo-green-dark'
+                        }`}
+                      >
+                        {isAdded ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Đã thêm</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{inCartQty > 0 ? `Thêm (+${inCartQty})` : 'Thêm vào giỏ'}</span>
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
                 </article>
               );
