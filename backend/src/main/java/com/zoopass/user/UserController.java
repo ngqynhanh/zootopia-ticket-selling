@@ -1,5 +1,6 @@
 package com.zoopass.user;
 
+import com.zoopass.auth.RefreshCookies;
 import com.zoopass.common.dto.PageResponse;
 import com.zoopass.common.web.PageRequests;
 import com.zoopass.security.CurrentUser;
@@ -12,6 +13,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,9 +41,11 @@ public class UserController {
     private static final Set<String> SORT_FIELDS = Set.of("createdAt", "fullName", "email", "role", "lastLoginAt");
 
     private final UserService userService;
+    private final RefreshCookies refreshCookies;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, RefreshCookies refreshCookies) {
         this.userService = userService;
+        this.refreshCookies = refreshCookies;
     }
 
     @Operation(summary = "Current user's profile")
@@ -57,12 +61,13 @@ public class UserController {
         return userService.updateProfile(currentUser.id(), request);
     }
 
-    @Operation(summary = "Change own password (current password required); other sessions are logged out")
+    @Operation(summary = "Change own password (current password required); other sessions are logged out, "
+            + "this one gets a new refresh cookie")
     @PutMapping("/me/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(@AuthenticationPrincipal CurrentUser currentUser,
-                               @Valid @RequestBody UserRequests.ChangePassword request) {
-        userService.changePassword(currentUser.id(), request);
+    public ResponseEntity<Void> changePassword(@AuthenticationPrincipal CurrentUser currentUser,
+                                               @Valid @RequestBody UserRequests.ChangePassword request) {
+        String refreshToken = userService.changePassword(currentUser.id(), request);
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, refreshCookies.issue(refreshToken)).build();
     }
 
     @Operation(summary = "Search users (admin). Sort example: sort=createdAt:desc,fullName:asc")

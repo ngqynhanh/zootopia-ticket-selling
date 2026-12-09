@@ -60,6 +60,23 @@ class ScheduledJobsTest {
         });
         assertThat(mail.to(later)).isEmpty();
         assertThat(mail.to(unpaid)).isEmpty();
+
+        // Running the job again (restart, second instance) does not email the visitor twice
+        jobs.sendVisitReminders();
+        assertThat(mail.to(visitor)).hasSize(1);
+    }
+
+    @Test
+    void oneFailingAddressDoesNotStopTheOtherReminders() {
+        String broken = "fail-" + TestUsers.uniqueEmail("broken");
+        String fine = TestUsers.uniqueEmail("fine");
+        order("PAID", TODAY.plusDays(1), broken);
+        order("CONFIRMED", TODAY.plusDays(1), fine);
+
+        jobs.sendVisitReminders();
+
+        assertThat(mail.to(fine)).hasSize(1);
+        assertThat(mail.to(broken)).isEmpty();
     }
 
     @Test

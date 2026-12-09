@@ -170,7 +170,7 @@ public class AuthService {
         User user = tokenService.consume(request.token(), TokenPurpose.PASSWORD_RESET);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         // Log out every device: a reset usually means the old password may be known to someone else.
-        tokenService.revokeAll(user, TokenPurpose.REFRESH);
+        tokenService.logOutEverywhere(user);
         auditLog.recordFor(user.getId(), user.getEmail(), AuditAction.PASSWORD_RESET, USER, user.getId(), null);
     }
 

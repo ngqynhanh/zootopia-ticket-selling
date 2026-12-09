@@ -76,7 +76,12 @@ class UserManagementTest {
         mockMvc.perform(put("/api/v1/users/me/password").header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"" + TestUsers.PASSWORD + "\",\"newPassword\":\"Better123\"}"))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                // This session gets a new refresh cookie, so changing the password does not log it out
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.startsWith("zoopass_refresh="),
+                        org.hamcrest.Matchers.containsString("Path=/api/v1/auth"),
+                        org.hamcrest.Matchers.containsString("HttpOnly"))));
     }
 
     @Test
