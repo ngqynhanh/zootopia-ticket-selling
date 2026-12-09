@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
-  Check,
-  Copy,
+  CheckCircle2,
   Download,
   Loader2,
+  Mail,
   QrCode,
   X,
 } from 'lucide-react';
 import { getApiError } from '../../api/client';
 import { orderApi } from '../../api/orderApi';
-import type { OrderResponse, TicketResponse } from '../../types/order';
+import {
+  getTicketStatusMeta,
+  type OrderResponse,
+  type TicketResponse,
+} from '../../types/order';
 import { formatDateTime } from '../../utils/format';
 
 interface TicketQrModalProps {
@@ -23,10 +27,14 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Đóng modal khi bấm Escape
+  const [isResending, setIsResending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
   useEffect(() => {
     if (!order) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -36,7 +44,6 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [order, onClose]);
 
-  // Tải thông tin vé + ảnh QR PNG (Blob có JWT)
   useEffect(() => {
     if (!order) return;
 
@@ -46,26 +53,36 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
     const loadTicket = async () => {
       setIsLoading(true);
       setError(null);
+      setResendFeedback(null);
       setTicket(null);
       setQrUrl(null);
 
       try {
-        const [ticketRes, qrBlob] = await Promise.all([
-          orderApi.getOrderTicket(order.id, controller.signal),
-          orderApi.getOrderTicketQrBlob(order.id, controller.signal),
-        ]);
+        const pageRes = await orderApi.getMyTickets(
+          { orderId: order.id, page: 0, size: 10 },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
 
+        const found = pageRes.content[0];
+        if (!found) {
+          setError(
+            'Chưa tìm thấy vé điện tử cho đơn hàng này. Nếu bạn vừa thanh toán, hãy bấm Thử lại sau vài giây.'
+          );
+          return;
+        }
+
+        const qrBlob = await orderApi.getTicketQrBlob(found.id, 300, controller.signal);
         if (controller.signal.aborted) return;
 
         objectUrl = URL.createObjectURL(qrBlob);
-        setTicket(ticketRes);
+        setTicket(found);
         setQrUrl(objectUrl);
       } catch (err) {
         if (controller.signal.aborted) return;
         const apiErr = getApiError(err);
         setError(
-          apiErr?.message ||
-            'Không thể tải vé điện tử QR lúc này. Vui lòng thử lại sau.'
+          apiErr?.message || 'Không thể tải vé điện tử QR lúc này. Vui lòng thử lại sau.'
         );
       } finally {
         if (!controller.signal.aborted) {
@@ -86,16 +103,30 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
 
   if (!order) return null;
 
-  const handleCopyToken = async () => {
-    if (!ticket?.token) return;
+  const handleResendEmail = async () => {
+    if (!ticket) return;
+    setIsResending(true);
+    setResendFeedback(null);
     try {
-      await navigator.clipboard.writeText(ticket.token);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn clipboard
+      await orderApi.resendTicketEmail(ticket.id);
+      setResendFeedback({
+        type: 'success',
+        text: 'Đã gửi lại email chứa mã QR vé điện tử tới địa chỉ liên hệ của đơn hàng.',
+      });
+    } catch (err) {
+      const apiErr = getApiError(err);
+      setResendFeedback({
+        type: 'error',
+        text:
+          apiErr?.message ||
+          'Chưa thể gửi lại email lúc này (giới hạn 1 lần mỗi 5 phút cho mỗi vé).',
+      });
+    } finally {
+      setIsResending(false);
     }
   };
+
+  const statusMeta = ticket ? getTicketStatusMeta(ticket.status) : null;
 
   return (
     <div
@@ -117,7 +148,7 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
               <h2 id="ticket-qr-title" className="text-base font-bold">
                 Vé điện tử QR
               </h2>
-              <p className="text-xs font-mono text-ticket-gold">{order.code}</p>
+              <p className="text-xs font-mono text-ticket-gold">{order.orderCode}</p>
             </div>
           </div>
           <button
@@ -158,32 +189,52 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
             </div>
           )}
 
-          {!isLoading && !error && ticket && (
+          {!isLoading && !error && ticket && statusMeta && (
             <>
-              {/* Ảnh QR */}
               <div className="flex flex-col items-center gap-3">
+                <span
+                  className={`px-3 py-0.5 rounded-full text-xs font-semibold ${statusMeta.badgeClass}`}
+                >
+                  {statusMeta.label}
+                </span>
+
                 {qrUrl && (
                   <div className="p-3 rounded-2xl border-2 border-dashed border-zoo-green/40 bg-white">
                     <img
                       src={qrUrl}
-                      alt={`Mã QR đơn hàng ${order.code}`}
+                      alt={`Mã QR đơn hàng ${order.orderCode}`}
                       className="h-56 w-56 object-contain"
                     />
                   </div>
                 )}
+
                 <p className="text-xs text-gray-500 text-center">
-                  Xuất trình mã QR này tại cổng kiểm soát vào ngày{' '}
-                  <strong className="text-gray-800">{order.visitDate}</strong>.
+                  Xuất trình mã QR này tại cổng kiểm soát từ ngày{' '}
+                  <strong className="text-gray-800">{ticket.validFrom}</strong> (tối đa{' '}
+                  {ticket.maxPeoplePerScan} người mỗi lần quét).
                 </p>
               </div>
 
-              {/* Thông tin lượt vào & hạn dùng */}
               <dl className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                <div className="col-span-2">
+                  <dt className="text-gray-500">Chủ vé</dt>
+                  <dd className="mt-0.5 text-sm font-bold text-gray-900">{ticket.holderName}</dd>
+                </div>
                 <div>
                   <dt className="text-gray-500">Lượt vào còn lại</dt>
                   <dd className="mt-0.5 text-base font-extrabold text-zoo-green">
-                    {ticket.entriesRemaining} / {ticket.totalEntries}
+                    {ticket.remainingEntries} / {ticket.totalEntries}
                   </dd>
+                </div>
+                <div>
+                  <dt className="text-gray-500">Đã sử dụng</dt>
+                  <dd className="mt-0.5 text-base font-bold text-gray-800">
+                    {ticket.usedEntries} lượt
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-gray-500">Hiệu lực từ</dt>
+                  <dd className="mt-0.5 font-semibold text-gray-900">{ticket.validFrom}</dd>
                 </div>
                 <div>
                   <dt className="text-gray-500">Hạn sử dụng</dt>
@@ -191,49 +242,58 @@ export function TicketQrModal({ order, onClose }: TicketQrModalProps) {
                     {formatDateTime(ticket.expiresAt)}
                   </dd>
                 </div>
-                <div className="col-span-2 pt-2 border-t border-gray-200">
-                  <dt className="text-gray-500 mb-1">Mã soát vé (Token)</dt>
-                  <dd className="flex items-center justify-between gap-2">
-                    <code className="text-[11px] font-mono bg-white px-2 py-1 rounded border border-gray-200 text-gray-800 break-all">
-                      {ticket.token}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyToken()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-100 shrink-0"
-                    >
-                      {copied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-green-600" aria-hidden="true" />
-                          <span>Đã chép</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Chép</span>
-                        </>
-                      )}
-                    </button>
-                  </dd>
-                </div>
               </dl>
 
-              {/* Tải ảnh QR */}
-              <div className="flex items-center justify-end gap-2.5 pt-1">
+              {resendFeedback && (
+                <div
+                  role={resendFeedback.type === 'error' ? 'alert' : 'status'}
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                    resendFeedback.type === 'success'
+                      ? 'bg-green-50 border-green-200 text-green-800'
+                      : 'bg-red-50 border-red-200 text-red-800'
+                  }`}
+                >
+                  {resendFeedback.type === 'success' ? (
+                    <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  )}
+                  <span>{resendFeedback.text}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {ticket.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleResendEmail()}
+                    disabled={isResending}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 text-gray-700 text-xs font-semibold hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {isResending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>Gửi lại email</span>
+                  </button>
+                )}
+
                 {qrUrl && (
                   <a
                     href={qrUrl}
-                    download={`ZooPass-${order.code}.png`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-zoo-green text-zoo-green text-sm font-semibold hover:bg-green-50"
+                    download={`ZooPass-${order.orderCode}.png`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zoo-green text-zoo-green text-xs font-semibold hover:bg-green-50"
                   >
-                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Tải ảnh QR</span>
                   </a>
                 )}
+
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg bg-zoo-green text-white text-sm font-semibold hover:bg-zoo-green-dark"
+                  className="px-4 py-2 rounded-lg bg-zoo-green text-white text-xs font-semibold hover:bg-zoo-green-dark"
                 >
                   Đóng
                 </button>

@@ -1,17 +1,14 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AdminLayout } from './components/layout/AdminLayout';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
-import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
-import { AdminCombosPage } from './pages/admin/AdminCombosPage';
-import { AdminTicketsPage } from './pages/admin/AdminTicketsPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { CombosPage } from './pages/CombosPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { GroupBookingPage } from './pages/GroupBookingPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -19,8 +16,41 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
-import { MyOrdersPage } from './pages/MyOrdersPage';
-import { StaffDashboardPage } from './pages/StaffDashboardPage';
+
+// Code-splitting cho các trang nặng để giảm dung lượng bundle ban đầu
+const GroupBookingPage = lazy(() =>
+  import('./pages/GroupBookingPage').then((m) => ({ default: m.GroupBookingPage }))
+);
+const MyOrdersPage = lazy(() =>
+  import('./pages/MyOrdersPage').then((m) => ({ default: m.MyOrdersPage }))
+);
+const PaymentResultPage = lazy(() =>
+  import('./pages/PaymentResultPage').then((m) => ({ default: m.PaymentResultPage }))
+);
+const StaffDashboardPage = lazy(() =>
+  import('./pages/StaffDashboardPage').then((m) => ({ default: m.StaffDashboardPage }))
+);
+const AdminTicketsPage = lazy(() =>
+  import('./pages/admin/AdminTicketsPage').then((m) => ({ default: m.AdminTicketsPage }))
+);
+const AdminCombosPage = lazy(() =>
+  import('./pages/admin/AdminCombosPage').then((m) => ({ default: m.AdminCombosPage }))
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage }))
+);
+const AdminAuditLogsPage = lazy(() =>
+  import('./pages/admin/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="py-16 flex flex-col items-center justify-center text-gray-500 gap-2">
+      <Loader2 className="h-7 w-7 animate-spin text-zoo-green" aria-hidden="true" />
+      <p className="text-sm">Đang tải trang...</p>
+    </div>
+  );
+}
 
 function NotFoundPage() {
   return (
@@ -46,76 +76,78 @@ function App() {
       <AuthProvider>
         <CartProvider>
           <Layout>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/tickets" element={<TicketsPage />} />
-              <Route path="/combos" element={<CombosPage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
-              <Route path="/group-booking" element={<GroupBookingPage />} />
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/tickets" element={<TicketsPage />} />
+                <Route path="/combos" element={<CombosPage />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/group-booking" element={<GroupBookingPage />} />
+                <Route path="/payment/result" element={<PaymentResultPage />} />
 
-              {/* Auth Routes */}
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/verify-email" element={<VerifyEmailPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
+                {/* Auth Routes */}
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-              {/* Protected Customer / Staff / Admin Routes */}
-              <Route
-                path="/orders"
-                element={
-                  <ProtectedRoute>
-                    <MyOrdersPage />
-                  </ProtectedRoute>
-                }
-              />
-
-              <Route
-                path="/profile"
-                element={
-                  <ProtectedRoute>
-                    <ProfilePage />
-                  </ProtectedRoute>
-                }
-              />
-             <Route
-              path="/staff"
-              element={
-                <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
-                  <StaffDashboardPage />
-                </ProtectedRoute>
-              }
-              />
-              <Route
-                path="/admin"
-                element={
-                  <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
-                    <AdminLayout />
-                  </ProtectedRoute>
-                }
-              >
-                <Route index element={<Navigate to="tickets" replace />} />
-                <Route path="tickets" element={<AdminTicketsPage />} />
-                <Route path="combos" element={<AdminCombosPage />} />
+                {/* Protected Customer / Staff / Admin Routes */}
                 <Route
-                  path="users"
+                  path="/orders"
                   element={
-                    <ProtectedRoute allowedRoles={['ADMIN']}>
-                      <AdminUsersPage />
+                    <ProtectedRoute>
+                      <MyOrdersPage />
                     </ProtectedRoute>
                   }
                 />
                 <Route
-                  path="audit-logs"
+                  path="/profile"
                   element={
-                    <ProtectedRoute allowedRoles={['ADMIN']}>
-                      <AdminAuditLogsPage />
+                    <ProtectedRoute>
+                      <ProfilePage />
                     </ProtectedRoute>
                   }
                 />
-              </Route>
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+                <Route
+                  path="/staff"
+                  element={
+                    <ProtectedRoute allowedRoles={['STAFF', 'MANAGER', 'ADMIN']}>
+                      <StaffDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin"
+                  element={
+                    <ProtectedRoute allowedRoles={['ADMIN', 'MANAGER']}>
+                      <AdminLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route index element={<Navigate to="tickets" replace />} />
+                  <Route path="tickets" element={<AdminTicketsPage />} />
+                  <Route path="combos" element={<AdminCombosPage />} />
+                  <Route
+                    path="users"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN']}>
+                        <AdminUsersPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="audit-logs"
+                    element={
+                      <ProtectedRoute allowedRoles={['ADMIN']}>
+                        <AdminAuditLogsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                </Route>
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </Suspense>
           </Layout>
         </CartProvider>
       </AuthProvider>

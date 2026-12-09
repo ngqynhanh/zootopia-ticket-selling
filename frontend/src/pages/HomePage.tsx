@@ -16,10 +16,31 @@ import {
   type PublicSettings,
   type TicketType,
 } from '../types/catalog';
-import { GROUP_CATEGORY_META, type GroupCategory } from '../types/order';
+import { GROUP_CATEGORY_LABELS, type GroupCategory } from '../types/order';
 import { formatVnd } from '../utils/format';
 
-const GROUP_CATEGORIES: GroupCategory[] = ['SCHOOL', 'TRAVEL_AGENCY', 'ENTERPRISE'];
+const GROUP_HIGHLIGHTS: { category: GroupCategory; summary: string }[] = [
+  {
+    category: 'PRESCHOOL',
+    summary:
+      'Ưu đãi dành cho trường mầm non, miễn phí vé giáo viên/phụ huynh đi kèm theo tỷ lệ chính sách.',
+  },
+  {
+    category: 'SOCIAL_WELFARE',
+    summary:
+      'Chính sách hỗ trợ đặc biệt cho đoàn bảo trợ xã hội, trẻ em có hoàn cảnh khó khăn (cần minh chứng).',
+  },
+  {
+    category: 'REVOLUTIONARY_MERIT',
+    summary:
+      'Chế độ ưu đãi cho đoàn người có công với cách mạng khi xuất trình giấy xác nhận hợp lệ.',
+  },
+  {
+    category: 'STANDARD',
+    summary:
+      'Đoàn học sinh, sinh viên, doanh nghiệp, công ty lữ hành từ 10 khách trở lên, hỗ trợ thuyết minh viên.',
+  },
+];
 
 export function HomePage() {
   const [featuredTickets, setFeaturedTickets] = useState<TicketType[]>([]);
@@ -63,8 +84,10 @@ export function HomePage() {
 
   const openTime = settings?.opening_time || settings?.open_time || '07:00';
   const closeTime = settings?.closing_time || settings?.close_time || '18:30';
-  const cutoffTime = settings?.ticket_sales_cutoff || settings?.sales_cutoff_time || '17:30';
-  const minGroupSize = settings?.group_min_size || settings?.min_group_size || '10';
+  const cutoffTime =
+    settings?.['ticket.sales_cutoff_time'] || settings?.ticket_sales_cutoff || '17:30';
+  const minGroupSize =
+    settings?.['group.min_size'] || settings?.min_group_size || '10';
 
   return (
     <div className="space-y-10">
@@ -74,7 +97,7 @@ export function HomePage() {
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-ticket-gold text-xs font-semibold">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
-              Mở cửa mỗi ngày {openTime} – {closeTime} (bán vé online đến {cutoffTime})
+              Mở cửa mỗi ngày {openTime} – {closeTime} (bán vé trong ngày đến {cutoffTime})
             </span>
           </div>
 
@@ -84,9 +107,9 @@ export function HomePage() {
           </h1>
 
           <p className="text-sm sm:text-base text-gray-100 leading-relaxed max-w-2xl">
-            Khám phá thế giới thiên nhiên mà không cần xếp hàng mua vé. Hỗ trợ đặt vé lẻ, combo
-            trải nghiệm và chính sách ưu đãi lên đến 20% dành riêng cho đoàn trường học, du lịch và
-            doanh nghiệp.
+            Khám phá thiên nhiên mà không cần xếp hàng mua vé. Hỗ trợ đặt vé lẻ, combo trải nghiệm,
+            thanh toán trực tuyến VNPay và chính sách ưu đãi riêng dành cho đoàn trường học, tổ
+            chức xã hội và doanh nghiệp.
           </p>
 
           <div className="flex flex-wrap gap-3 pt-1">
@@ -118,8 +141,8 @@ export function HomePage() {
           <div>
             <h2 className="text-sm font-bold text-gray-900">Vé điện tử QR tức thì</h2>
             <p className="mt-1 text-xs text-gray-600 leading-relaxed">
-              Nhận mã QR ngay sau khi thanh toán, quét trực tiếp tại cổng kiểm soát không cần in
-              giấy.
+              Nhận mã QR qua email và trong tài khoản ngay sau khi thanh toán, quét trực tiếp tại
+              các cổng kiểm soát.
             </p>
           </div>
         </div>
@@ -129,10 +152,10 @@ export function HomePage() {
             <Users className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-gray-900">Chiết khấu đoàn đến 20%</h2>
+            <h2 className="text-sm font-bold text-gray-900">Ưu đãi đoàn theo chính sách</h2>
             <p className="mt-1 text-xs text-gray-600 leading-relaxed">
-              Tự động áp dụng ưu đãi cho đoàn từ {minGroupSize} khách, tải lên minh chứng trực
-              tuyến và chỉ cần đặt cọc 30%.
+              Tự động áp dụng mức chiết khấu theo từng nhóm đối tượng từ {minGroupSize} khách, nộp
+              minh chứng trực tuyến và đặt cọc 30%.
             </p>
           </div>
         </div>
@@ -144,8 +167,8 @@ export function HomePage() {
           <div>
             <h2 className="text-sm font-bold text-gray-900">Minh bạch quy định chiều cao</h2>
             <p className="mt-1 text-xs text-gray-600 leading-relaxed">
-              Công cụ lọc vé theo chiều cao giúp gia đình chọn chính xác loại vé phù hợp cho trẻ em
-              và người lớn.
+              Bộ lọc chiều cao giúp gia đình chọn đúng loại vé phù hợp cho trẻ em dưới 1m, trẻ em và
+              người lớn.
             </p>
           </div>
         </div>
@@ -289,8 +312,8 @@ export function HomePage() {
           <div>
             <h2 className="text-xl font-bold text-gray-900">Chính sách ưu đãi Vé đoàn</h2>
             <p className="text-sm text-gray-600 mt-0.5">
-              Áp dụng cho đoàn từ {minGroupSize} khách trở lên khi đăng ký trực tuyến và nộp minh
-              chứng hợp lệ.
+              Áp dụng cho đoàn từ {minGroupSize} khách trở lên. Mức chiết khấu chi tiết được cập
+              nhật tự động từ hệ thống khi đăng ký.
             </p>
           </div>
           <Link
@@ -302,19 +325,18 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {GROUP_CATEGORIES.map((category) => {
-            const meta = GROUP_CATEGORY_META[category];
-            return (
-              <div
-                key={category}
-                className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-1.5"
-              >
-                <p className="text-sm font-bold text-zoo-green">{meta.label}</p>
-                <p className="text-xs text-gray-600 leading-relaxed">{meta.policyText}</p>
-              </div>
-            );
-          })}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {GROUP_HIGHLIGHTS.map((item) => (
+            <div
+              key={item.category}
+              className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-1.5"
+            >
+              <p className="text-sm font-bold text-zoo-green">
+                {GROUP_CATEGORY_LABELS[item.category]}
+              </p>
+              <p className="text-xs text-gray-600 leading-relaxed">{item.summary}</p>
+            </div>
+          ))}
         </div>
       </section>
     </div>

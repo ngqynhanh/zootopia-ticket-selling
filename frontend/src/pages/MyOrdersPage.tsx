@@ -5,10 +5,14 @@ import {
   Calendar,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
+  FileText,
   Loader2,
   QrCode,
   Receipt,
+  RotateCcw,
   Ticket,
+  Trash2,
   Upload,
   Users,
   X,
@@ -22,10 +26,14 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination } from '../components/ui/Pagination';
 import type { PageResponse } from '../types/api';
 import {
-  GROUP_CATEGORY_META,
+  DOCUMENT_TYPE_LABELS,
   ORDER_STATUS_META,
+  VISITOR_GROUP_LABELS,
+  getOrderStatusMeta,
+  type DocumentType,
   type OrderResponse,
   type OrderStatus,
+  type VerificationResponse,
 } from '../types/order';
 import { formatDateTime, formatVnd } from '../utils/format';
 
@@ -34,16 +42,27 @@ const ALLOWED_EXT_BY_MIME: Record<string, string[]> = {
   'application/pdf': ['pdf'],
   'image/jpeg': ['jpg', 'jpeg'],
   'image/png': ['png'],
+  'image/webp': ['webp'],
 };
 
-const PAYABLE_STATUSES: OrderStatus[] = ['PENDING_PAYMENT', 'APPROVED', 'DEPOSIT_PAID'];
+const ALL_STATUSES = Object.keys(ORDER_STATUS_META) as OrderStatus[];
+const ALL_DOC_TYPES = Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[];
+
+const PAYABLE_STATUSES: OrderStatus[] = [
+  'PENDING_PAYMENT',
+  'APPROVED',
+  'AWAITING_DEPOSIT',
+  'CONFIRMED',
+];
 const CANCELLABLE_STATUSES: OrderStatus[] = [
   'PENDING_PAYMENT',
-  'PENDING_REVIEW',
+  'PENDING_VERIFICATION',
+  'REJECTED',
   'APPROVED',
-  'DEPOSIT_PAID',
+  'AWAITING_DEPOSIT',
+  'CONFIRMED',
 ];
-const QR_READY_STATUSES: OrderStatus[] = ['PAID', 'COMPLETED'];
+const QR_READY_STATUSES: OrderStatus[] = ['CONFIRMED', 'PAID', 'COMPLETED'];
 
 function validateProofFile(file: File): string | null {
   if (file.size === 0) return 'Tệp tin rỗng.';
@@ -53,22 +72,23 @@ function validateProofFile(file: File): string | null {
     : '';
   const allowedExts = ALLOWED_EXT_BY_MIME[file.type];
   if (!allowedExts || !allowedExts.includes(ext)) {
-    return 'Chỉ chấp nhận tệp PDF, JPG hoặc PNG.';
+    return 'Chỉ chấp nhận tệp JPG, PNG, WEBP hoặc PDF.';
   }
   return null;
 }
 
 function getPayActionLabel(order: OrderResponse): string {
-  if (order.group && order.status === 'APPROVED') {
-    return `Đặt cọc 30% (${formatVnd(order.group.deposit)})`;
+  if (order.status === 'APPROVED' || order.status === 'AWAITING_DEPOSIT') {
+    return `Đặt cọc (${formatVnd(order.nextPayment)})`;
   }
-  if (order.group && order.status === 'DEPOSIT_PAID') {
-    return `Thanh toán phần còn lại (${formatVnd(order.group.balance)})`;
+  if (order.status === 'CONFIRMED') {
+    return `Thanh toán còn lại (${formatVnd(order.nextPayment)})`;
   }
-  return `Thanh toán (${formatVnd(order.total)})`;
+  return `Thanh toán (${formatVnd(order.nextPayment)})`;
 }
 
 export function MyOrdersPage() {
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(10);
   const [sort, setSort] = useState('createdAt:desc');
@@ -82,16 +102,23 @@ export function MyOrdersPage() {
     null
   );
 
-  // Hành động trên từng đơn
-  const [payingOrderId, setPayingOrderId] = useState<number | null>(null);
+  // Hành động thanh toán / hủy / gửi duyệt lại
+  const [payingOrder, setPayingOrder] = useState<{ id: number; mode: 'vnpay' | 'mock' } | null>(
+    null
+  );
+  const [resubmittingId, setResubmittingId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderResponse | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
 
   // Modal xem QR
   const [qrOrder, setQrOrder] = useState<OrderResponse | null>(null);
 
-  // Modal bổ sung minh chứng cho đơn đoàn PENDING_REVIEW
-  const [uploadTarget, setUploadTarget] = useState<OrderResponse | null>(null);
+  // Modal quản lý & bổ sung minh chứng cho đơn đoàn
+  const [docTarget, setDocTarget] = useState<OrderResponse | null>(null);
+  const [existingDocs, setExistingDocs] = useState<VerificationResponse[]>([]);
+  const [isLoadingDocs, setIsLoadingDocs] = useState(false);
+  const [deletingDocId, setDeletingDocId] = useState<number | null>(null);
+  const [uploadDocType, setUploadDocType] = useState<DocumentType>('CONFIRMATION_LETTER');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -103,7 +130,10 @@ export function MyOrdersPage() {
       setIsLoading(true);
       setError(null);
       try {
-        const res = await orderApi.getMyOrders({ page, size, sort }, controller.signal);
+        const res = await orderApi.getMyOrders(
+          { status: statusFilter, page, size, sort },
+          controller.signal
+        );
         if (!controller.signal.aborted) {
           setData(res);
         }
@@ -123,27 +153,94 @@ export function MyOrdersPage() {
 
     void loadOrders();
     return () => controller.abort();
-  }, [page, size, sort, reloadKey]);
+  }, [statusFilter, page, size, sort, reloadKey]);
 
-  const handlePay = async (order: OrderResponse) => {
-    setPayingOrderId(order.id);
+  // Tải danh sách tệp minh chứng khi mở modal
+  useEffect(() => {
+    const groupBookingId = docTarget?.group?.id;
+    if (!groupBookingId) return;
+
+    const controller = new AbortController();
+    const loadDocs = async () => {
+      setIsLoadingDocs(true);
+      try {
+        const list = await orderApi.getGroupDocuments(groupBookingId, controller.signal);
+        if (!controller.signal.aborted) {
+          setExistingDocs(list);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setExistingDocs([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingDocs(false);
+        }
+      }
+    };
+
+    void loadDocs();
+    return () => controller.abort();
+  }, [docTarget]);
+
+  const handlePayVnPay = async (order: OrderResponse) => {
+    setPayingOrder({ id: order.id, mode: 'vnpay' });
     setFeedback(null);
     try {
-      const updated = await orderApi.payOrder(order.id);
-      const nextStatusLabel = ORDER_STATUS_META[updated.status]?.label ?? updated.status;
+      const link = await orderApi.createVnPayLink(order.id);
+      window.location.href = link.paymentUrl;
+    } catch (err) {
+      const apiErr = getApiError(err);
+      setFeedback({
+        type: 'error',
+        text: apiErr?.message || `Không thể khởi tạo cổng thanh toán VNPay cho đơn ${order.orderCode}.`,
+      });
+      setPayingOrder(null);
+    }
+  };
+
+  const handlePayMock = async (order: OrderResponse) => {
+    setPayingOrder({ id: order.id, mode: 'mock' });
+    setFeedback(null);
+    try {
+      const updated = await orderApi.payOrderMock(order.id);
+      const nextStatusLabel = getOrderStatusMeta(updated.status).label;
       setFeedback({
         type: 'success',
-        text: `Đơn hàng ${updated.code} đã cập nhật trạng thái: ${nextStatusLabel}.`,
+        text: `Đơn hàng ${updated.orderCode} đã cập nhật trạng thái: ${nextStatusLabel}.`,
       });
       reload();
     } catch (err) {
       const apiErr = getApiError(err);
       setFeedback({
         type: 'error',
-        text: apiErr?.message || `Không thể thanh toán đơn ${order.code}.`,
+        text: apiErr?.message || `Không thể thanh toán đơn ${order.orderCode}.`,
       });
     } finally {
-      setPayingOrderId(null);
+      setPayingOrder(null);
+    }
+  };
+
+  const handleResubmit = async (order: OrderResponse) => {
+    setResubmittingId(order.id);
+    setFeedback(null);
+    try {
+      const updated = await orderApi.resubmitOrder(order.id);
+      setFeedback({
+        type: 'success',
+        text: `Đã gửi duyệt lại đơn đoàn ${updated.orderCode}. Nhân viên sẽ kiểm tra minh chứng mới của bạn.`,
+      });
+      reload();
+    } catch (err) {
+      const apiErr = getApiError(err);
+      setFeedback({
+        type: 'error',
+        text:
+          apiErr?.message ||
+          `Không thể gửi duyệt lại đơn ${order.orderCode}. Hãy chắc chắn bạn đã tải lên ít nhất 1 tệp minh chứng mới.`,
+      });
+    } finally {
+      setResubmittingId(null);
     }
   };
 
@@ -155,7 +252,7 @@ export function MyOrdersPage() {
       const cancelled = await orderApi.cancelOrder(cancelTarget.id);
       setFeedback({
         type: 'success',
-        text: `Đã hủy đơn hàng ${cancelled.code}.`,
+        text: `Đã hủy đơn hàng ${cancelled.orderCode}.`,
       });
       setCancelTarget(null);
       reload();
@@ -163,7 +260,7 @@ export function MyOrdersPage() {
       const apiErr = getApiError(err);
       setFeedback({
         type: 'error',
-        text: apiErr?.message || `Không thể hủy đơn ${cancelTarget.code}.`,
+        text: apiErr?.message || `Không thể hủy đơn ${cancelTarget.orderCode}.`,
       });
       setCancelTarget(null);
     } finally {
@@ -171,15 +268,17 @@ export function MyOrdersPage() {
     }
   };
 
-  const openUploadModal = (order: OrderResponse) => {
-    setUploadTarget(order);
+  const openDocModal = (order: OrderResponse) => {
+    setDocTarget(order);
     setUploadFile(null);
     setUploadError(null);
+    setUploadDocType('CONFIRMATION_LETTER');
   };
 
-  const closeUploadModal = () => {
+  const closeDocModal = () => {
     if (isUploading) return;
-    setUploadTarget(null);
+    setDocTarget(null);
+    setExistingDocs([]);
     setUploadFile(null);
     setUploadError(null);
   };
@@ -202,20 +301,21 @@ export function MyOrdersPage() {
   };
 
   const handleUploadSubmit = async () => {
-    if (!uploadTarget || !uploadFile) {
-      setUploadError('Vui lòng chọn tệp minh chứng (PDF, JPG hoặc PNG ≤ 5MB).');
+    const groupBookingId = docTarget?.group?.id;
+    if (!docTarget || !groupBookingId || !uploadFile) {
+      setUploadError('Vui lòng chọn tệp minh chứng (JPG, PNG, WEBP hoặc PDF ≤ 5 MB).');
       return;
     }
     setIsUploading(true);
     setUploadError(null);
     try {
-      await orderApi.uploadDocument(uploadTarget.id, uploadFile);
+      const created = await orderApi.uploadGroupDocument(groupBookingId, uploadFile, uploadDocType);
+      setExistingDocs((prev) => [created, ...prev]);
+      setUploadFile(null);
       setFeedback({
         type: 'success',
-        text: `Đã tải lên tệp "${uploadFile.name}" cho đơn đoàn ${uploadTarget.code}.`,
+        text: `Đã tải lên tệp "${created.originalFileName}" cho đơn đoàn ${docTarget.orderCode}.`,
       });
-      setUploadTarget(null);
-      setUploadFile(null);
     } catch (err) {
       const apiErr = getApiError(err);
       setUploadError(apiErr?.message || 'Tải lên tệp minh chứng thất bại.');
@@ -224,18 +324,50 @@ export function MyOrdersPage() {
     }
   };
 
+  const handleDeletePendingDoc = async (docId: number) => {
+    setDeletingDocId(docId);
+    setUploadError(null);
+    try {
+      await orderApi.deleteVerification(docId);
+      setExistingDocs((prev) => prev.filter((d) => d.id !== docId));
+    } catch (err) {
+      const apiErr = getApiError(err);
+      setUploadError(apiErr?.message || 'Không thể xóa tệp minh chứng này.');
+    } finally {
+      setDeletingDocId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Header & Filters */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Vé của tôi &amp; Lịch sử đơn hàng</h1>
           <p className="text-sm text-gray-600 mt-0.5">
-            Theo dõi trạng thái đơn đặt vé lẻ, vé đoàn, thực hiện thanh toán và mở mã QR vào cổng.
+            Theo dõi đơn đặt vé lẻ, vé đoàn, thanh toán VNPay, bổ sung minh chứng và mở mã QR vào
+            cổng.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as OrderStatus | '');
+              setPage(0);
+            }}
+            aria-label="Lọc theo trạng thái đơn hàng"
+            className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-green-200 focus:border-zoo-green"
+          >
+            <option value="">Tất cả trạng thái</option>
+            {ALL_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {ORDER_STATUS_META[st].label}
+              </option>
+            ))}
+          </select>
+
           <select
             value={sort}
             onChange={(e) => {
@@ -247,6 +379,8 @@ export function MyOrdersPage() {
           >
             <option value="createdAt:desc">Mới nhất trước</option>
             <option value="createdAt:asc">Cũ nhất trước</option>
+            <option value="visitDate:desc">Ngày đi gần nhất</option>
+            <option value="totalAmount:desc">Giá trị cao nhất</option>
           </select>
 
           <Link
@@ -331,8 +465,25 @@ export function MyOrdersPage() {
       {!isLoading && !error && data && data.content.length === 0 && (
         <EmptyState
           icon={<Receipt className="h-6 w-6" aria-hidden="true" />}
-          title="Bạn chưa có đơn đặt vé nào"
-          description="Khám phá bảng giá vé hoặc chính sách ưu đãi vé đoàn để tạo đơn hàng đầu tiên."
+          title={
+            statusFilter
+              ? 'Không có đơn hàng nào ở trạng thái này'
+              : 'Bạn chưa có đơn đặt vé nào'
+          }
+          description={
+            statusFilter
+              ? 'Thử chọn trạng thái khác để xem toàn bộ lịch sử đơn hàng của bạn.'
+              : 'Khám phá bảng giá vé, combo hoặc chính sách ưu đãi vé đoàn để tạo đơn hàng đầu tiên.'
+          }
+          actionLabel={statusFilter ? 'Xem tất cả trạng thái' : undefined}
+          onAction={
+            statusFilter
+              ? () => {
+                  setStatusFilter('');
+                  setPage(0);
+                }
+              : undefined
+          }
         />
       )}
 
@@ -341,14 +492,16 @@ export function MyOrdersPage() {
         <>
           <div className="space-y-4">
             {data.content.map((order) => {
-              const statusMeta = ORDER_STATUS_META[order.status] ?? {
-                label: order.status,
-                badgeClass: 'bg-gray-100 text-gray-700',
-              };
-              const canPay = PAYABLE_STATUSES.includes(order.status);
+              const statusMeta = getOrderStatusMeta(order.status);
+              const canPay =
+                PAYABLE_STATUSES.includes(order.status) && order.nextPayment > 0;
               const canCancel = CANCELLABLE_STATUSES.includes(order.status);
-              const canUpload = Boolean(order.group) && order.status === 'PENDING_REVIEW';
+              const canManageDocs =
+                Boolean(order.group) &&
+                (order.status === 'PENDING_VERIFICATION' || order.status === 'REJECTED');
+              const canResubmit = Boolean(order.group) && order.status === 'REJECTED';
               const canViewQr = QR_READY_STATUSES.includes(order.status);
+              const isThisPaying = payingOrder?.id === order.id;
 
               return (
                 <article
@@ -359,14 +512,14 @@ export function MyOrdersPage() {
                   <div className="px-5 py-4 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="font-mono text-sm font-bold text-zoo-green">
-                        {order.code}
+                        {order.orderCode}
                       </span>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusMeta.badgeClass}`}
                       >
                         {statusMeta.label}
                       </span>
-                      {order.group && (
+                      {order.type === 'GROUP' && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
                           <Users className="h-3 w-3" aria-hidden="true" />
                           <span>Vé đoàn</span>
@@ -386,44 +539,80 @@ export function MyOrdersPage() {
 
                   {/* Card Body */}
                   <div className="p-5 space-y-4">
-                    {/* Thông tin đoàn (nếu là đơn đoàn) */}
+                    {/* Lý do từ chối nếu đơn đoàn bị từ chối */}
+                    {order.status === 'REJECTED' && order.group?.rejectReason && (
+                      <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                        <AlertCircle
+                          className="h-4 w-4 text-rose-600 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <div>
+                          <p className="font-bold">Lý do từ chối minh chứng:</p>
+                          <p className="mt-0.5">{order.group.rejectReason}</p>
+                          <p className="mt-1 text-rose-700">
+                            Vui lòng bấm <strong>Bổ sung minh chứng</strong> để tải tệp mới, sau đó
+                            bấm <strong>Gửi duyệt lại</strong>.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Hạn thanh toán cho đơn lẻ đang chờ */}
+                    {order.status === 'PENDING_PAYMENT' && order.paymentDeadline && (
+                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        Vui lòng hoàn tất thanh toán trước{' '}
+                        <strong>{formatDateTime(order.paymentDeadline)}</strong> để tránh đơn tự
+                        động hết hạn.
+                      </p>
+                    )}
+
+                    {/* Thông tin đoàn */}
                     {order.group && (
                       <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 text-xs text-amber-950 grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
                           <span className="text-amber-800">Đơn vị: </span>
-                          <strong>{order.group.organization}</strong>
+                          <strong>{order.group.organizationName}</strong>
                         </div>
                         <div>
-                          <span className="text-amber-800">Loại đoàn: </span>
-                          <strong>
-                            {GROUP_CATEGORY_META[order.group.category]?.label ??
-                              order.group.category}
-                          </strong>
+                          <span className="text-amber-800">Chính sách: </span>
+                          <strong>{order.group.policyName}</strong>
                         </div>
                         <div>
                           <span className="text-amber-800">Quy mô: </span>
                           <strong>
-                            {order.group.visitors} khách
-                            {order.group.guides > 0 ? ` · ${order.group.guides} HDV` : ''}
+                            {order.group.totalVisitors} khách
+                            {order.group.guideCount > 0
+                              ? ` · ${order.group.guideCount} HDV (${order.group.guideLanguage})`
+                              : ''}
                           </strong>
                         </div>
                       </div>
                     )}
 
-                    {/* Chi tiết dòng vé */}
+                    {/* Chi tiết các dòng vé / combo */}
                     <div className="divide-y divide-gray-100 text-sm">
-                      {order.items.map((item, idx) => (
+                      {order.items.map((item) => (
                         <div
-                          key={`${order.id}-${item.ticketCode}-${idx}`}
+                          key={item.id}
                           className="py-2 flex items-center justify-between gap-3"
                         >
                           <div className="min-w-0">
                             <p className="font-medium text-gray-900">
-                              {item.ticketName}{' '}
+                              {item.name}{' '}
                               <span className="text-gray-500 font-normal">× {item.quantity}</span>
+                              {item.visitorGroup && (
+                                <span className="ml-2 text-xs text-gray-500">
+                                  ({VISITOR_GROUP_LABELS[item.visitorGroup]})
+                                </span>
+                              )}
                             </p>
                             <p className="text-xs text-gray-500">
-                              {formatVnd(item.unitPrice)} / vé · {item.entries} lượt vào
+                              {item.code} · {formatVnd(item.unitPrice)} / suất
+                              {item.discountPercent > 0 && (
+                                <span className="ml-1.5 text-green-700 font-medium">
+                                  Giảm {item.discountPercent}%
+                                </span>
+                              )}
                             </p>
                           </div>
                           <p className="font-semibold text-gray-900 whitespace-nowrap">
@@ -436,26 +625,32 @@ export function MyOrdersPage() {
                     {/* Tổng tiền & Actions */}
                     <div className="pt-3 border-t border-gray-200 flex flex-col md:flex-row md:items-end justify-between gap-4">
                       <div className="space-y-1 text-xs text-gray-600">
-                        {order.discount > 0 && (
-                          <div className="flex items-center gap-3">
+                        {order.discountAmount > 0 && (
+                          <div className="flex flex-wrap items-center gap-3">
                             <span>Tạm tính: {formatVnd(order.subtotal)}</span>
                             <span className="text-green-700 font-semibold">
-                              Chiết khấu: −{formatVnd(order.discount)}
+                              Chiết khấu: −{formatVnd(order.discountAmount)}
                             </span>
                           </div>
                         )}
                         <div className="flex items-baseline gap-2">
                           <span className="text-sm font-semibold text-gray-800">Tổng đơn:</span>
                           <span className="text-lg font-extrabold text-zoo-green">
-                            {formatVnd(order.total)}
+                            {formatVnd(order.totalAmount)}
                           </span>
                         </div>
-                        {order.group && (
-                          <p>
-                            Đặt cọc: <strong>{formatVnd(order.group.deposit)}</strong> · Còn lại:{' '}
-                            <strong>{formatVnd(order.group.balance)}</strong>
-                          </p>
-                        )}
+                        <p>
+                          Đã thanh toán: <strong className="text-green-700">{formatVnd(order.paidAmount)}</strong>
+                          {order.nextPayment > 0 && (
+                            <>
+                              {' '}
+                              · Cần trả đợt này:{' '}
+                              <strong className="text-amber-800">
+                                {formatVnd(order.nextPayment)}
+                              </strong>
+                            </>
+                          )}
+                        </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -470,10 +665,10 @@ export function MyOrdersPage() {
                           </button>
                         )}
 
-                        {canUpload && (
+                        {canManageDocs && (
                           <button
                             type="button"
-                            onClick={() => openUploadModal(order)}
+                            onClick={() => openDocModal(order)}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-blue-300 bg-blue-50 text-blue-800 text-xs font-semibold hover:bg-blue-100"
                           >
                             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -481,20 +676,52 @@ export function MyOrdersPage() {
                           </button>
                         )}
 
-                        {canPay && (
+                        {canResubmit && (
                           <button
                             type="button"
-                            onClick={() => void handlePay(order)}
-                            disabled={payingOrderId === order.id}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-ticket-gold text-zoo-green-dark text-xs font-bold hover:bg-amber-400 disabled:opacity-60"
+                            onClick={() => void handleResubmit(order)}
+                            disabled={resubmittingId === order.id}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-60"
                           >
-                            {payingOrderId === order.id ? (
+                            {resubmittingId === order.id ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                             ) : (
-                              <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                             )}
-                            <span>{getPayActionLabel(order)}</span>
+                            <span>Gửi duyệt lại</span>
                           </button>
+                        )}
+
+                        {canPay && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void handlePayVnPay(order)}
+                              disabled={isThisPaying}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-zoo-green text-white text-xs font-semibold hover:bg-zoo-green-dark disabled:opacity-60"
+                            >
+                              {isThisPaying && payingOrder?.mode === 'vnpay' ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              <span>VNPay · {getPayActionLabel(order)}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handlePayMock(order)}
+                              disabled={isThisPaying}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ticket-gold text-zoo-green-dark text-xs font-bold hover:bg-amber-400 disabled:opacity-60"
+                            >
+                              {isThisPaying && payingOrder?.mode === 'mock' ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              <span>Trả nhanh (Test)</span>
+                            </button>
+                          </>
                         )}
 
                         {canCancel && (
@@ -534,70 +761,154 @@ export function MyOrdersPage() {
       {/* Modal Xem Vé QR */}
       <TicketQrModal order={qrOrder} onClose={() => setQrOrder(null)} />
 
-      {/* Modal Bổ sung tệp minh chứng */}
-      {uploadTarget && (
+      {/* Modal Quản lý & Bổ sung minh chứng */}
+      {docTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="upload-proof-title"
-          onClick={closeUploadModal}
+          onClick={closeDocModal}
         >
           <div
-            className="bg-white rounded-2xl shadow-xl border border-gray-200 max-w-md w-full overflow-hidden"
+            className="bg-white rounded-2xl shadow-xl border border-gray-200 max-w-lg w-full overflow-hidden my-8"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 bg-zoo-green text-white flex items-center justify-between">
               <div>
                 <h2 id="upload-proof-title" className="text-base font-bold">
-                  Tải lên minh chứng vé đoàn
+                  Tài liệu minh chứng vé đoàn
                 </h2>
-                <p className="text-xs font-mono text-ticket-gold">{uploadTarget.code}</p>
+                <p className="text-xs font-mono text-ticket-gold">{docTarget.orderCode}</p>
               </div>
               <button
                 type="button"
-                onClick={closeUploadModal}
+                onClick={closeDocModal}
                 disabled={isUploading}
-                aria-label="Đóng hộp thoại tải tệp"
+                aria-label="Đóng hộp thoại minh chứng"
                 className="p-1 rounded-md text-gray-200 hover:bg-zoo-green-dark"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-sm">
-              <p className="text-xs text-gray-600">
-                Chọn công văn, giấy giới thiệu hoặc danh sách đoàn định dạng{' '}
-                <strong>PDF, JPG, PNG</strong> (tối đa 5 MB).
-              </p>
-
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                onChange={handleProofFileSelect}
-                className="block w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-green-50 file:text-zoo-green hover:file:bg-green-100"
-              />
-
-              {uploadFile && (
-                <p className="text-xs text-green-700 font-medium">
-                  Đã chọn: {uploadFile.name} ({(uploadFile.size / 1024).toFixed(1)} KB)
+            <div className="p-6 space-y-5 text-sm">
+              {/* Danh sách tệp đã nộp */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">
+                  Tệp đã tải lên ({existingDocs.length}/10)
                 </p>
-              )}
+                {isLoadingDocs ? (
+                  <div className="py-4 flex items-center gap-2 text-xs text-gray-500">
+                    <Loader2 className="h-4 w-4 animate-spin text-zoo-green" aria-hidden="true" />
+                    <span>Đang tải danh sách tài liệu...</span>
+                  </div>
+                ) : existingDocs.length === 0 ? (
+                  <p className="text-xs text-gray-500 italic">Chưa có tệp minh chứng nào.</p>
+                ) : (
+                  <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 max-h-48 overflow-y-auto">
+                    {existingDocs.map((doc) => (
+                      <li
+                        key={doc.id}
+                        className="p-2.5 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          <FileText
+                            className="h-4 w-4 text-zoo-green shrink-0 mt-0.5"
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-gray-900 truncate">
+                              {doc.originalFileName}
+                            </p>
+                            <p className="text-[11px] text-gray-500">
+                              {DOCUMENT_TYPE_LABELS[doc.documentType]} ·{' '}
+                              <span className="font-semibold">{doc.status}</span>
+                            </p>
+                            {doc.reviewerNote && (
+                              <p className="text-[11px] text-rose-700 mt-0.5">
+                                Ghi chú duyệt: {doc.reviewerNote}
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
-              {uploadError && (
-                <p role="alert" className="text-xs text-red-600 font-medium">
-                  {uploadError}
+                        {doc.status === 'PENDING' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeletePendingDoc(doc.id)}
+                            disabled={deletingDocId === doc.id}
+                            aria-label={`Xóa tệp ${doc.originalFileName}`}
+                            className="p-1.5 rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 shrink-0"
+                          >
+                            {deletingDocId === doc.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Form tải thêm tệp mới */}
+              <div className="space-y-3 pt-3 border-t border-gray-200">
+                <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">
+                  Tải thêm tệp mới
                 </p>
-              )}
+
+                <div>
+                  <label
+                    htmlFor="myorder-doc-type"
+                    className="block text-xs font-medium text-gray-700 mb-1"
+                  >
+                    Loại tài liệu
+                  </label>
+                  <select
+                    id="myorder-doc-type"
+                    value={uploadDocType}
+                    onChange={(e) => setUploadDocType(e.target.value as DocumentType)}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs"
+                  >
+                    {ALL_DOC_TYPES.map((dt) => (
+                      <option key={dt} value={dt}>
+                        {DOCUMENT_TYPE_LABELS[dt]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={handleProofFileSelect}
+                  className="block w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-green-50 file:text-zoo-green hover:file:bg-green-100"
+                />
+
+                {uploadFile && (
+                  <p className="text-xs text-green-700 font-medium">
+                    Đã chọn: {uploadFile.name} ({(uploadFile.size / 1024).toFixed(1)} KB)
+                  </p>
+                )}
+
+                {uploadError && (
+                  <p role="alert" className="text-xs text-red-600 font-medium">
+                    {uploadError}
+                  </p>
+                )}
+              </div>
 
               <div className="pt-2 flex justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={closeUploadModal}
+                  onClick={closeDocModal}
                   disabled={isUploading}
                   className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
-                  Hủy
+                  Đóng
                 </button>
                 <button
                   type="button"
@@ -620,7 +931,7 @@ export function MyOrdersPage() {
         title="Hủy đơn đặt vé này?"
         description={
           cancelTarget
-            ? `Đơn hàng ${cancelTarget.code} sẽ chuyển sang trạng thái Đã hủy và không thể tiếp tục thanh toán.`
+            ? `Đơn hàng ${cancelTarget.orderCode} sẽ chuyển sang trạng thái Đã hủy và không thể tiếp tục thanh toán.`
             : ''
         }
         confirmLabel="Xác nhận hủy đơn"

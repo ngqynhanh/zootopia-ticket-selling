@@ -72,11 +72,11 @@ export function TicketsPage() {
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<PublicSettings | null>(null);
 
-  const {items: cartItems, addItem } = useCart();
+  const { items: cartItems, addTicket } = useCart();
   const [justAddedId, setJustAddedId] = useState<number | null>(null);
 
   const handleAddToCart = (ticket: TicketType) => {
-    addItem(ticket, ticket.minQuantity);
+    addTicket(ticket, ticket.minQuantity);
     setJustAddedId(ticket.id);
     window.setTimeout(() => {
       setJustAddedId((curr) => (curr === ticket.id ? null : curr));
@@ -457,7 +457,7 @@ export function TicketsPage() {
                       </p>
                     </div>
                     {(() => {
-                      const inCartQty = cartItems.find((i) => i.ticket.id === ticket.id)?.quantity ?? 0;
+                      const inCartQty = cartItems.find((i) => i.kind === 'TICKET' && i.id === ticket.id)?.quantity ?? 0
                       const isAdded = justAddedId === ticket.id;
                       return (
                         <button
