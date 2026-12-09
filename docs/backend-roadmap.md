@@ -43,15 +43,15 @@ git checkout e06fc07 -- <path>
 - [x] Dev profile seeds `admin@ / manager@ / staff@ / customer@zoopass.test`.
 - [x] 56 automated tests (embedded PostgreSQL).
 
-## Week 3 – Business logic (in progress)
+## Week 3 – Business logic (done)
 
 | # | Task | Owner | Branch |
 |---|---|---|---|
-| 1 | Orders: individual order with server-side pricing; date rules (up to 30 days ahead, same-day sales until 17:30); infant needs an adult ticket; tours need at least 6 tickets | Đoàn Hiển Long | `feature/orders` |
-| 2 | Group booking: pricing strategy per group category; guides = ceil(visitors / 50); 30% deposit | Đoàn Hiển Long | `feature/group-booking` |
-| 3 | Order state machine (valid transitions only, history in the audit log) | Đoàn Hiển Long | `feature/order-state` |
+| 1 | ✅ Orders: individual order with server-side pricing; date rules (up to 30 days ahead, same-day sales until 17:30); infant needs an adult ticket; tours need at least 6 tickets | Đoàn Hiển Long | `feature/orders` |
+| 2 | ✅ Group booking: pricing strategy per group category; guides = ceil(visitors / 50); 30% deposit | Đoàn Hiển Long | `feature/group-booking` |
+| 3 | ✅ Order state machine (valid transitions only, history in the audit log) | Đoàn Hiển Long | `feature/order-state` |
 | 4 | ✅ Proof-document upload (type/size/magic-byte checks) and the Staff review queue | Nguyễn Quỳnh Anh | `feature/upload-review` |
-| 5 | QR e-ticket generation (one QR per transaction, 4 people per scan, valid 30 days) | Nguyễn Quỳnh Anh | `feature/e-ticket` |
+| 5 | ✅ QR e-ticket generation (one QR per transaction, 4 people per scan, valid 30 days) | Nguyễn Quỳnh Anh | `feature/e-ticket` |
 
 **Contracts between the two backend developers.** Tasks 4–5 run in parallel with 1–3. They meet only at
 these points:
@@ -63,9 +63,10 @@ these points:
   publishes `VerificationReviewedEvent(verificationId, groupBookingId, orderId, approved, note, reviewerId)`.
   The group-booking code listens with `@EventListener`. It decides the booking's `verification_status`
   (e.g. approved when all documents are approved) and the order transition
-  `PENDING_VERIFICATION → APPROVED / REJECTED`.
+  `PENDING_VERIFICATION → APPROVED / REJECTED`. ✅ `GroupVerificationListener`.
 - **Payment → e-ticket (task 3 → 5):** when an order becomes `PAID` (individual) or `CONFIRMED`
-  (group), the state machine calls `TicketService.issueTickets(Long orderId)`.
+  (group), the state machine calls `TicketService.issueTickets(Long orderId)`. ✅ `OrderTicketListener`
+  (on `OrderStatusChangedEvent`); `OrderEndToEndTest` covers both hand-overs.
 - **Flyway versions:** V4 is reserved for tasks 1–3 and V5 for tasks 4–5. Ask before taking another number.
 - Each task is merged through a pull request that the other backend developer reviews.
 
