@@ -16,15 +16,20 @@ import com.zoopass.user.User;
 import com.zoopass.user.UserRepository;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The issueTickets(orderId) hook used by the order state machine. */
 @IntegrationTest
 class TicketIssueTest {
+
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Autowired
     private TicketService ticketService;
@@ -40,6 +45,8 @@ class TicketIssueTest {
     private JwtService jwtService;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private TestOrders orders;
     private User owner;
@@ -76,6 +83,51 @@ class TicketIssueTest {
             assertThat(attachment.content()).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
         });
         assertThat(sent.body()).contains("Số lượt vào cổng: 4");
+    }
+
+    @Test
+    void ticketForAFarVisitIsValidUntilTheEndOfTheVisitDay() {
+        long orderId = orders.order(owner.getId(), "PAID", TestUsers.uniqueEmail("far"));
+        orders.ticket(orderId, "GATE_ADULT", 1);
+        // Booked today for the last bookable day: 30 days from now would end during the visit day
+        LocalDate visit = LocalDate.now(VIETNAM).plusDays(30);
+        jdbc.update("UPDATE orders SET visit_date = ? WHERE id = ?", visit, orderId);
+
+        TicketResponse ticket = ticketService.issueTickets(orderId);
+
+        assertThat(ticket.expiresAt()).isEqualTo(visit.plusDays(1).atStartOfDay(VIETNAM).toInstant());
+        assertThat(ticket.validFrom()).isEqualTo(visit);
+    }
+
+    @Test
+    void rolledBackIssueLeavesNoAuditRowAndSendsNoEmail() {
+        String email = TestUsers.uniqueEmail("rollback");
+        long orderId = orders.order(owner.getId(), "PAID", email);
+        orders.ticket(orderId, "GATE_ADULT", 1);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ticketService.issueTickets(orderId);
+            status.setRollbackOnly(); // e.g. the order state machine fails after issuing
+        });
+
+        assertThat(ticketRepository.findFirstByOrderIdAndStatusNot(orderId, TicketStatus.REVOKED)).isEmpty();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit_logs WHERE action = 'TICKET_ISSUED' AND new_value ->> 'orderId' = ?
+                """, Integer.class, String.valueOf(orderId))).isZero();
+        assertThat(mail.to(email)).isEmpty();
+    }
+
+    @Test
+    void aFailingEmailDoesNotFailTheIssue() {
+        long orderId = orders.order(owner.getId(), "PAID", "fail-" + TestUsers.uniqueEmail("down"));
+        orders.ticket(orderId, "GATE_ADULT", 1);
+
+        TicketResponse ticket = ticketService.issueTickets(orderId);
+
+        assertThat(ticketRepository.findById(ticket.id())).isPresent();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit_logs WHERE action = 'TICKET_ISSUED' AND entity_id = ?
+                """, Integer.class, ticket.id())).isEqualTo(1);
     }
 
     @Test

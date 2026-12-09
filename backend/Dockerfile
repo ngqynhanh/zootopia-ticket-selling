@@ -10,7 +10,7 @@ RUN mvn -B -q package -DskipTests
 # ---- Runtime stage: small JRE image, non-root user ----
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN useradd --system --uid 1001 zoopass && mkdir -p /app/logs && chown zoopass /app/logs
+RUN useradd --system --uid 1001 zoopass && mkdir -p /app/logs /app/uploads && chown zoopass /app/logs /app/uploads
 COPY --from=build /app/target/zoopass-backend-*.jar app.jar
 USER zoopass
 EXPOSE 8080

@@ -13,6 +13,8 @@ import com.zoopass.ticket.OrderLookup.OrderInfo;
 import com.zoopass.ticket.dto.TicketResponse;
 import com.zoopass.user.Role;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class TicketQueryService {
+
+    static final Duration RESEND_COOLDOWN = Duration.ofMinutes(5);
 
     private final TicketRepository repository;
     private final OrderLookup orders;
@@ -49,9 +53,14 @@ public class TicketQueryService {
         if (orderIds.isEmpty()) {
             return PageResponse.of(Page.empty(pageable), ticketService::toResponse);
         }
-        Page<Ticket> page = status == null
-                ? repository.findByOrderIdIn(orderIds, pageable)
-                : repository.findByOrderIdInAndStatus(orderIds, status, pageable);
+        // Filter on the status the customer sees: an ACTIVE row past its expiry counts as EXPIRED.
+        Instant now = clock.instant();
+        Page<Ticket> page = status == null ? repository.findByOrderIdIn(orderIds, pageable)
+                : switch (status) {
+                    case ACTIVE -> repository.findUsable(orderIds, now, pageable);
+                    case EXPIRED -> repository.findExpired(orderIds, now, pageable);
+                    case USED, REVOKED -> repository.findByOrderIdInAndStatus(orderIds, status, pageable);
+                };
         return PageResponse.of(page, ticketService::toResponse);
     }
 
@@ -76,16 +85,25 @@ public class TicketQueryService {
         return qrCodes.png(QrCodeService.contentFor(ticket.getQrToken()), size);
     }
 
-    /** Sends the e-ticket e-mail again to the order's contact address (owner only, active tickets). */
-    @Transactional(readOnly = true)
+    /**
+     * Sends the e-ticket e-mail again to the order's contact address (owner only, active tickets), at most
+     * once per {@link #RESEND_COOLDOWN} per ticket: the contact address is typed by the customer, so without
+     * a limit the endpoint could flood someone else's inbox.
+     */
+    @Transactional
     public void resendEmail(CurrentUser user, Long id) {
-        Ticket ticket = find(id);
+        // Locked so two clicks at the same moment cannot both pass the cooldown check.
+        Ticket ticket = repository.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("vé", id));
         OrderInfo order = order(ticket);
         if (!order.ownerId().equals(user.id())) {
             throw forbidden();
         }
         if (ticket.effectiveStatus(clock.instant()) != TicketStatus.ACTIVE) {
             throw new BusinessRuleException("Chỉ gửi lại được vé còn hiệu lực");
+        }
+        if (repository.countEmailResendsSince(id, clock.instant().minus(RESEND_COOLDOWN)) > 0) {
+            throw new ApiException(ErrorCode.TOO_MANY_REQUESTS,
+                    "Email vé vừa được gửi lại, vui lòng thử lại sau " + RESEND_COOLDOWN.toMinutes() + " phút");
         }
         ticketService.sendTicketEmail(ticket, order);
         auditLog.record(AuditAction.TICKET_EMAIL_RESENT, TicketService.ENTITY, id, null, null);

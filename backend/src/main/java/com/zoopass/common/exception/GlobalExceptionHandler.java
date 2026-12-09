@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -108,6 +110,23 @@ public class GlobalExceptionHandler {
                                                            HttpServletRequest request) {
         var error = new ApiError.FieldErrorDetail(ex.getParameterName(), "Thiếu tham số bắt buộc");
         return build(ErrorCode.VALIDATION_FAILED, "Dữ liệu không hợp lệ", List.of(error), request, ex);
+    }
+
+    /** A multipart request without the expected part (e.g. no "file"). */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiError> handleMissingPart(MissingServletRequestPartException ex,
+                                                      HttpServletRequest request) {
+        var error = new ApiError.FieldErrorDetail(ex.getRequestPartName(), "Thiếu file đính kèm");
+        return build(ErrorCode.VALIDATION_FAILED, "Dữ liệu không hợp lệ", List.of(error), request, ex);
+    }
+
+    /** The request is not a valid multipart upload. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiError> handleMultipart(MultipartException ex, HttpServletRequest request) {
+        if (ex instanceof MaxUploadSizeExceededException tooLarge) {
+            return handleUploadTooLarge(tooLarge, request);
+        }
+        return build(ErrorCode.MALFORMED_REQUEST, "Yêu cầu upload không hợp lệ", List.of(), request, ex);
     }
 
     /** Body is not valid JSON or has a wrong type (e.g. text in a number field). */

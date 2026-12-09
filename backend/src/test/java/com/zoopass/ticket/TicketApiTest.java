@@ -119,6 +119,18 @@ class TicketApiTest {
 
         mockMvc.perform(post("/api/v1/tickets/" + ticketId + "/resend-email").header(HttpHeaders.AUTHORIZATION, staffBearer))
                 .andExpect(status().isForbidden());
+
+        // At most one resend per 5 minutes per ticket: the contact address could be someone else's inbox
+        mockMvc.perform(post("/api/v1/tickets/" + ticketId + "/resend-email").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
+        assertThat(mail.to(contactEmail)).hasSize(2);
+
+        jdbc.update("UPDATE audit_logs SET created_at = now() - interval '6 minutes' "
+                + "WHERE action = 'TICKET_EMAIL_RESENT' AND entity_id = ?", ticketId);
+        mockMvc.perform(post("/api/v1/tickets/" + ticketId + "/resend-email").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(status().isAccepted());
+        assertThat(mail.to(contactEmail)).hasSize(3);
     }
 
     @Test
@@ -131,6 +143,27 @@ class TicketApiTest {
         mockMvc.perform(post("/api/v1/orders/" + unpaid + "/tickets").header(HttpHeaders.AUTHORIZATION, staffBearer))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("BUSINESS_RULE_VIOLATION"));
+    }
+
+    @Test
+    void statusFilterMatchesTheStatusShown() throws Exception {
+        long ticketId = issue();
+        // Past its expiry, but no job has rewritten the row yet: it is still ACTIVE in the database
+        jdbc.update("UPDATE tickets SET issued_at = now() - interval '31 days', expires_at = now() - interval '1 hour' "
+                + "WHERE id = ?", ticketId);
+
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "ACTIVE").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "EXPIRED").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("EXPIRED"));
+
+        jdbc.update("UPDATE tickets SET expires_at = now() + interval '1 day' WHERE id = ?", ticketId);
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "ACTIVE").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("ACTIVE"));
+        mockMvc.perform(get("/api/v1/tickets/me").param("status", "EXPIRED").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test

@@ -54,7 +54,7 @@ class JwtServiceTest {
     private static JwtService service(String secret, Clock clock) {
         var security = new AppProperties.Security(secret, Duration.ofMinutes(15), Duration.ofDays(7),
                 Duration.ofHours(24), Duration.ofMinutes(30), false, "Lax", 4, 5, Duration.ofMinutes(15));
-        return new JwtService(new AppProperties(null, null, null, null, security), clock);
+        return new JwtService(new AppProperties(null, null, null, null, security, null), clock);
     }
 
     private static User user(long id) throws Exception {

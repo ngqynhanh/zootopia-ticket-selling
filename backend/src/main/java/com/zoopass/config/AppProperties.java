@@ -12,9 +12,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param frontendUrl base URL of the React app, used in email links
  * @param mailFrom    sender address of outgoing emails
  * @param security    token lifetimes, cookie and login-limit settings
+ * @param storage     where uploaded files are kept
  */
 @ConfigurationProperties(prefix = "app")
-public record AppProperties(Cors cors, Errors errors, String frontendUrl, String mailFrom, Security security) {
+public record AppProperties(Cors cors, Errors errors, String frontendUrl, String mailFrom, Security security,
+                            Storage storage) {
 
     /** @param allowedOrigins origins allowed to call the API from a browser */
     public record Cors(List<String> allowedOrigins) {
@@ -47,5 +49,12 @@ public record AppProperties(Cors cors, Errors errors, String frontendUrl, String
             int bcryptStrength,
             int loginMaxFailures,
             Duration loginLockDuration) {
+    }
+
+    /**
+     * @param uploadDir directory for uploaded files (a Docker volume in production); it is never served
+     *                  publicly: files are streamed by an endpoint that checks permissions
+     */
+    public record Storage(String uploadDir) {
     }
 }
