@@ -76,6 +76,10 @@ class OrderVnPayFlowTest {
                 .filteredOn(sent -> sent.subject().contains("Biên nhận thanh toán"))
                 .singleElement()
                 .satisfies(sent -> assertThat(sent.html()).contains(paid.get("orderCode").asText(), "120.000 ₫"));
+
+        // ... and the e-ticket is issued for the 2 visitors
+        assertThat(jdbc.queryForObject("SELECT total_entries FROM tickets WHERE order_id = ?", Integer.class, orderId))
+                .isEqualTo(2);
     }
 
     @Test
@@ -95,6 +99,9 @@ class OrderVnPayFlowTest {
                 .isEqualByComparingTo(created.get("group").get("depositAmount").decimalValue());
         ipn(deposit, "00");
         order(orderId).andExpect(jsonPath("$.status").value("CONFIRMED"));
+        // The group gets its e-ticket once the deposit is paid
+        assertThat(jdbc.queryForObject("SELECT total_entries FROM tickets WHERE order_id = ?", Integer.class, orderId))
+                .isEqualTo(35);
 
         JsonNode balance = link(orderId);
         assertThat(balance.get("purpose").asText()).isEqualTo("REMAINING");
@@ -102,6 +109,9 @@ class OrderVnPayFlowTest {
                 .isEqualByComparingTo(created.get("totalAmount").decimalValue());
         ipn(balance, "00");
         order(orderId).andExpect(jsonPath("$.status").value("PAID"));
+        // Paying the balance keeps the same ticket
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tickets WHERE order_id = ?", Integer.class, orderId))
+                .isEqualTo(1);
     }
 
     @Test
