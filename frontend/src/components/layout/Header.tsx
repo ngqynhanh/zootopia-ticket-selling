@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Shield, Ticket, User, X } from 'lucide-react';
+import { LogOut, Menu, Shield, ShoppingCart, Ticket, User, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
 
 const publicNavLinks = [
   { to: '/', label: 'Trang chủ' },
@@ -14,6 +15,7 @@ export function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { user, isAuthenticated, isInitializing, logout } = useAuth();
+  const { totalItems } = useCart();
   const navigate = useNavigate();
 
   const isAdminOrManager = user?.role === 'ADMIN' || user?.role === 'MANAGER';
@@ -79,6 +81,12 @@ export function Header() {
               </NavLink>
             ))}
 
+            {isAuthenticated && (
+              <NavLink to="/orders" className={desktopLinkClass}>
+                Vé của tôi
+              </NavLink>
+            )}
+
             {isStaffMember && (
               <NavLink to="/staff" className={desktopLinkClass}>
                 Quầy vé
@@ -92,8 +100,21 @@ export function Header() {
             )}
           </nav>
 
-          {/* Desktop Auth Actions */}
+          {/* Desktop Cart + Auth Actions */}
           <div className="hidden md:flex items-center gap-2">
+            <Link
+              to="/checkout"
+              className="relative p-2 rounded-lg text-gray-100 hover:bg-zoo-green-dark hover:text-ticket-gold transition-colors"
+              aria-label={`Giỏ vé (${totalItems} vé)`}
+            >
+              <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+              {totalItems > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ticket-gold text-zoo-green-dark text-[10px] font-extrabold flex items-center justify-center">
+                  {totalItems}
+                </span>
+              )}
+            </Link>
+
             {isInitializing ? (
               <div
                 className="h-9 w-36 rounded-lg bg-zoo-green-dark/60 animate-pulse"
@@ -145,8 +166,22 @@ export function Header() {
             )}
           </div>
 
-          {/* Mobile Hamburger Button */}
-          <div className="md:hidden flex items-center">
+          {/* Mobile Cart Icon + Hamburger Button */}
+          <div className="md:hidden flex items-center gap-1">
+            <Link
+              to="/checkout"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="relative p-2 rounded-md text-gray-100 hover:bg-zoo-green-dark"
+              aria-label={`Giỏ vé (${totalItems} vé)`}
+            >
+              <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+              {totalItems > 0 && (
+                <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-ticket-gold text-zoo-green-dark text-[10px] font-extrabold flex items-center justify-center">
+                  {totalItems}
+                </span>
+              )}
+            </Link>
+
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
@@ -181,6 +216,24 @@ export function Header() {
               {item.label}
             </NavLink>
           ))}
+
+          <NavLink
+            to="/checkout"
+            className={mobileLinkClass}
+            onClick={() => setIsMobileMenuOpen(false)}
+          >
+            Giỏ vé {totalItems > 0 ? `(${totalItems})` : ''}
+          </NavLink>
+
+          {isAuthenticated && (
+            <NavLink
+              to="/orders"
+              className={mobileLinkClass}
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
+              Vé của tôi
+            </NavLink>
+          )}
 
           {isStaffMember && (
             <NavLink
