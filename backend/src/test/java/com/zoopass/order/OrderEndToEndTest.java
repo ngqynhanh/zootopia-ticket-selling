@@ -104,9 +104,14 @@ class OrderEndToEndTest {
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
         assertThat(jdbc.queryForObject("SELECT total_entries FROM tickets WHERE order_id = ?", Integer.class, orderId))
                 .isEqualTo(12);
+        // The balance is paid in cash at the counter: the customer cannot pay it, staff record it
         mockMvc.perform(post("/api/v1/orders/" + orderId + "/pay").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(post("/api/v1/orders/" + orderId + "/pay").header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAID"));
+        assertThat(jdbc.queryForObject("SELECT method || '/' || purpose FROM payments WHERE order_id = ?",
+                String.class, orderId)).isEqualTo("CASH/REMAINING");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tickets WHERE order_id = ?", Integer.class, orderId))
                 .isEqualTo(1);
     }

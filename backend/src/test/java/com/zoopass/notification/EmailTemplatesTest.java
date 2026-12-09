@@ -44,13 +44,19 @@ class EmailTemplatesTest {
                 "purpose", "Đặt cọc vé đoàn", "amount", "504.000 ₫", "gatewayTxnNo", "14012345",
                 "paidAt", "10:15 06/12/2026", "remaining", "1.176.000 ₫"));
         assertThat(templates.render("payment-receipt", deposit))
-                .contains("ZP1", "504.000 ₫", "Số tiền còn lại cần thanh toán", "1.176.000 ₫")
+                .contains("ZP1", "504.000 ₫", "Số tiền còn lại thanh toán tại quầy", "1.176.000 ₫", "qua VNPay")
                 .doesNotContain("Vé điện tử (mã QR)");
 
         deposit.put("remaining", null);
         assertThat(templates.render("payment-receipt", deposit))
                 .contains("Vé điện tử (mã QR)")
                 .doesNotContain("Số tiền còn lại");
+
+        // The balance paid in cash at the counter: no VNPay number, the group keeps its QR code
+        deposit.put("cash", true);
+        assertThat(templates.render("payment-receipt", deposit))
+                .contains("tiền mặt", "mã QR đã được gửi trước đó")
+                .doesNotContain("Mã giao dịch VNPay", "Vé điện tử (mã QR) sẽ được gửi", "Số tiền còn lại");
     }
 
     @Test

@@ -95,7 +95,7 @@ All require login. Prices, discounts and the deposit are computed on the server 
 | GET | `/orders/me` | Owner | Own orders, newest first; `status` filter, paging |
 | GET | `/orders` | Staff+ | All orders; filters `q` (code or email), `status`, `type`, `visitFrom`, `visitTo` |
 | GET | `/orders/{id}` | Owner, staff+ | One order with items and group details |
-| POST | `/orders/{id}/pay` | Owner | Mock payment of `nextPayment`: individual → `PAID`; group deposit → `CONFIRMED`, balance → `PAID` |
+| POST | `/orders/{id}/pay` | Owner; Staff+ for the balance | Owner: mock payment of an individual order (→ `PAID`) or a group deposit (→ `CONFIRMED`). Staff: the group pays the balance in cash at the counter on the visit day; on a `CONFIRMED` order this records a `CASH` / `REMAINING` payment signed by the staff member (→ `PAID`, receipt emailed). The customer cannot pay the balance (422) |
 | POST | `/orders/{id}/cancel` | Owner, staff+ | Optional body `{"reason": "..."}`; not after full payment |
 | POST | `/orders/{id}/resubmit` | Owner | Rejected group booking back to `PENDING_VERIFICATION`; needs at least one new pending document (else 422) |
 
@@ -245,7 +245,8 @@ What the order owes decides the payment:
 |---|---|---|
 | `PENDING_PAYMENT` | `FULL` | `total_amount − paid_amount` |
 | `APPROVED`, `AWAITING_DEPOSIT` | `DEPOSIT` | group deposit (`group_bookings.deposit_amount`) − paid |
-| `CONFIRMED`, not fully paid | `REMAINING` | `total_amount − paid_amount` |
+
+The balance of a `CONFIRMED` group order is not paid online (422): staff record it as cash with `POST /orders/{id}/pay`.
 
 | Method | Path | Access | Description |
 |---|---|---|---|
@@ -264,7 +265,7 @@ Flow:
    cannot reach the IPN, so the return URL does it.
 4. A successful payment publishes `PaymentSucceededEvent(paymentId, orderId, purpose, amount)` inside the same
    transaction. `OrderPaymentListener` adds the amount to `paid_amount` and moves the order through the state
-   machine: deposit → `CONFIRMED`, full or remaining amount → `PAID`. If the order was cancelled or expired while
+   machine: deposit → `CONFIRMED`, full amount (or cash balance) → `PAID`. If the order was cancelled or expired while
    the customer was paying, VNPay still gets `00`; the payment stays `SUCCESS` for staff to refund and a warning
    is logged. After commit, a receipt email (HTML) goes to the order's contact address.
 5. The frontend page `/payment/result` reads `status` and `orderId` and can call `GET /orders/{id}/payments`
@@ -290,7 +291,7 @@ HTML emails are Thymeleaf templates in `backend/src/main/resources/templates/ema
 |---|---|
 | `verify-email` | Registration, resend verification |
 | `reset-password` | Forgot password |
-| `payment-receipt` | A VNPay payment is committed (shows the remaining amount for group deposits) |
+| `payment-receipt` | A VNPay or counter cash payment is committed (after a group deposit it shows the balance to pay at the counter) |
 | `visit-reminder` | 18:00 the day before the visit, for `PAID` / `CONFIRMED` orders |
 
 Background jobs (`ScheduledJobs`, zoo time; crons under `app.jobs.*`, `-` switches one off):

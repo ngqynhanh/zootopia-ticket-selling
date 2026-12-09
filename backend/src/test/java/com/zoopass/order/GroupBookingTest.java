@@ -87,10 +87,15 @@ class GroupBookingTest {
         assertMoney(deposit, "$.paidAmount", "504000");
         assertMoney(deposit, "$.nextPayment", "1176000");
 
-        String balance = pay(id).andExpect(status().isOk())
+        // The balance is paid in cash at the counter: only staff record it
+        pay(id).andExpect(status().isUnprocessableEntity());
+        String balance = mockMvc.perform(post("/api/v1/orders/" + id + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, users.bearer(staff)))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAID"))
                 .andReturn().getResponse().getContentAsString();
         assertMoney(balance, "$.paidAmount", "1680000");
+        assertMoney(balance, "$.nextPayment", "0");
     }
 
     @Test

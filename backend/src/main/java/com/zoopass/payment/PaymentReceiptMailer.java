@@ -17,8 +17,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Emails a receipt to the order's contact address once a gateway payment has been committed (never for a
- * payment whose transaction rolls back).
+ * Emails a receipt to the order's contact address once a payment (VNPay, or cash at the counter) has been
+ * committed (never for a payment whose transaction rolls back).
  */
 @Component
 public class PaymentReceiptMailer {
@@ -57,6 +57,7 @@ public class PaymentReceiptMailer {
         String amount = vnd(payment.getAmount());
         String paidAt = payment.getPaidAt() == null ? "" : TIME.format(payment.getPaidAt().atZone(VIETNAM));
         String purpose = PURPOSE_LABELS.get(payment.getPurpose());
+        boolean cash = payment.getMethod() == PaymentMethod.CASH;
 
         Map<String, Object> variables = new HashMap<>();
         variables.put("name", name);
@@ -66,15 +67,19 @@ public class PaymentReceiptMailer {
         variables.put("gatewayTxnNo", payment.getGatewayTxnNo());
         variables.put("paidAt", paidAt);
         variables.put("remaining", remaining.signum() > 0 ? vnd(remaining) : null);
+        variables.put("cash", cash);
 
         String text = "Xin chào " + name + ",\n\n"
-                + "ZooPass đã nhận được thanh toán qua VNPay cho đơn " + order.getOrderCode() + ".\n"
+                + (cash ? "ZooPass đã nhận được thanh toán tiền mặt tại quầy cho đơn "
+                        : "ZooPass đã nhận được thanh toán qua VNPay cho đơn ") + order.getOrderCode() + ".\n"
                 + "- Khoản thanh toán: " + purpose + "\n"
                 + "- Số tiền: " + amount + "\n"
-                + "- Mã giao dịch VNPay: " + payment.getGatewayTxnNo() + "\n"
+                + (cash ? "" : "- Mã giao dịch VNPay: " + payment.getGatewayTxnNo() + "\n")
                 + "- Thời gian: " + paidAt + "\n"
-                + (remaining.signum() > 0 ? "\nSố tiền còn lại cần thanh toán: " + vnd(remaining) + "\n"
-                : "\nVé điện tử (mã QR) sẽ được gửi trong email riêng.\n");
+                + (remaining.signum() > 0
+                        ? "\nSố tiền còn lại thanh toán tại quầy vào ngày tham quan: " + vnd(remaining) + "\n"
+                        : cash ? "\nĐoàn tiếp tục dùng mã QR đã được gửi trước đó để vào cổng.\n"
+                        : "\nVé điện tử (mã QR) sẽ được gửi trong email riêng.\n");
         emailService.sendHtml(order.getContactEmail(), "ZooPass - Biên nhận thanh toán đơn " + order.getOrderCode(),
                 text, templates.render("payment-receipt", variables));
     }

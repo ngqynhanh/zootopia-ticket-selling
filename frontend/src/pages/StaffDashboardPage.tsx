@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getApiError } from '../api/client';
 import { orderApi } from '../api/orderApi';
+import { CashBalancePanel } from '../components/staff/CashBalancePanel';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Pagination } from '../components/ui/Pagination';
 import type { PageResponse } from '../types/api';
@@ -880,53 +881,57 @@ export function StaffDashboardPage() {
           </section>
 
           {/* Lịch sử soát vé trong ca */}
-          <aside className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-zoo-green" aria-hidden="true" />
-                <h2 className="text-sm font-bold text-gray-900">Lịch sử soát vé trong ca</h2>
-              </div>
-              {shiftHistory.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShiftHistory([])}
-                  className="text-xs font-semibold text-gray-500 hover:text-gray-700"
-                >
-                  Xóa tạm
-                </button>
-              )}
-            </div>
+          <div className="lg:col-span-2 space-y-6">
+            <CashBalancePanel orderCode={lookupView?.orderCode} />
 
-            {shiftHistory.length === 0 ? (
-              <p className="text-xs text-gray-500 py-6 text-center border border-dashed border-gray-200 rounded-xl">
-                Chưa có lượt soát vé nào trong phiên làm việc hiện tại.
-              </p>
-            ) : (
-              <ul className="divide-y divide-gray-100 text-xs">
-                {shiftHistory.map((entry) => (
-                  <li key={entry.id} className="py-3 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`font-semibold ${
-                          entry.success ? 'text-green-700' : 'text-red-700'
-                        }`}
-                      >
-                        {entry.success ? '✓ Hợp lệ' : '✕ Từ chối'} ({entry.people} khách)
-                      </span>
-                      <span className="text-[11px] text-gray-400">
-                        {formatDateTime(entry.scannedAt)}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-gray-600">
-                      {entry.orderCode ? `${entry.orderCode} · ` : ''}
-                      {entry.gateLabel}
-                    </p>
-                    <p className="text-gray-700">{entry.message}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
+            <aside className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-zoo-green" aria-hidden="true" />
+                  <h2 className="text-sm font-bold text-gray-900">Lịch sử soát vé trong ca</h2>
+                </div>
+                {shiftHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShiftHistory([])}
+                    className="text-xs font-semibold text-gray-500 hover:text-gray-700"
+                  >
+                    Xóa tạm
+                  </button>
+                )}
+              </div>
+
+              {shiftHistory.length === 0 ? (
+                <p className="text-xs text-gray-500 py-6 text-center border border-dashed border-gray-200 rounded-xl">
+                  Chưa có lượt soát vé nào trong phiên làm việc hiện tại.
+                </p>
+              ) : (
+                <ul className="divide-y divide-gray-100 text-xs">
+                  {shiftHistory.map((entry) => (
+                    <li key={entry.id} className="py-3 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-semibold ${
+                            entry.success ? 'text-green-700' : 'text-red-700'
+                          }`}
+                        >
+                          {entry.success ? '✓ Hợp lệ' : '✕ Từ chối'} ({entry.people} khách)
+                        </span>
+                        <span className="text-[11px] text-gray-400">
+                          {formatDateTime(entry.scannedAt)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-600">
+                        {entry.orderCode ? `${entry.orderCode} · ` : ''}
+                        {entry.gateLabel}
+                      </p>
+                      <p className="text-gray-700">{entry.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </aside>
+          </div>
         </div>
       )}
 

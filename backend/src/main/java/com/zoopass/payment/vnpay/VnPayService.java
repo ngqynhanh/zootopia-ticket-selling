@@ -179,7 +179,8 @@ public class VnPayService {
         return switch (order.status()) {
             case "PENDING_PAYMENT" -> PaymentPurpose.FULL;
             case "APPROVED", "AWAITING_DEPOSIT" -> PaymentPurpose.DEPOSIT;
-            case "CONFIRMED" -> PaymentPurpose.REMAINING;
+            case "CONFIRMED" -> throw new BusinessRuleException(
+                    "Phần còn lại của đơn đoàn được thanh toán tại quầy vào ngày tham quan");
             default -> throw new BusinessRuleException("Đơn hàng ở trạng thái " + order.status()
                     + " không thể thanh toán");
         };

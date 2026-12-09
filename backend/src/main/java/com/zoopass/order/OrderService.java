@@ -12,8 +12,10 @@ import com.zoopass.order.group.GroupBooking;
 import com.zoopass.order.group.GroupBookingRepository;
 import com.zoopass.order.pricing.ListPricing;
 import com.zoopass.order.pricing.PricingLine;
+import com.zoopass.payment.CashPaymentService;
 import com.zoopass.security.CurrentUser;
 import com.zoopass.setting.SystemSettingService;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,16 +46,19 @@ public class OrderService {
     private final OrderWorkflow workflow;
     private final SystemSettingService settings;
     private final AuditLogService auditLog;
+    private final CashPaymentService cashPayments;
     private final Clock clock;
 
     public OrderService(OrderRepository orders, GroupBookingRepository groupBookings, OrderSupport support,
-                        OrderWorkflow workflow, SystemSettingService settings, AuditLogService auditLog, Clock clock) {
+                        OrderWorkflow workflow, SystemSettingService settings, AuditLogService auditLog,
+                        CashPaymentService cashPayments, Clock clock) {
         this.orders = orders;
         this.groupBookings = groupBookings;
         this.support = support;
         this.workflow = workflow;
         this.settings = settings;
         this.auditLog = auditLog;
+        this.cashPayments = cashPayments;
         this.clock = clock;
     }
 
@@ -78,18 +83,36 @@ public class OrderService {
     }
 
     /**
-     * Mock payment (stands in for the payment gateway callback). Individual: pays everything, PAID.
-     * Group: first the deposit (APPROVED/AWAITING_DEPOSIT → CONFIRMED), then the balance (→ PAID).
+     * Customer: mock payment (stands in for the payment gateway callback) of an individual order (→ PAID) or
+     * of a group deposit (APPROVED/AWAITING_DEPOSIT → CONFIRMED).
+     * Staff: records the balance of a CONFIRMED group order paid in cash at the counter (→ PAID). The balance
+     * is never paid online.
      */
     @Transactional
     public OrderResponse pay(Long orderId, CurrentUser user) {
-        Order order = support.lockForUser(orderId, user, false);
+        Order order = support.lockForUser(orderId, user, true);
+        GroupBooking booking = support.bookingOf(order);
+        if (order.getStatus() == OrderStatus.CONFIRMED) {
+            if (!OrderSupport.isStaff(user)) {
+                throw new BusinessRuleException("Phần còn lại của đơn đoàn được thanh toán tại quầy vào ngày tham quan");
+            }
+            BigDecimal due = order.getTotalAmount().subtract(order.getPaidAmount());
+            if (due.signum() <= 0) {
+                throw new BusinessRuleException("Đơn hàng không còn khoản nào cần thanh toán");
+            }
+            cashPayments.recordRemaining(order.getId(), order.getOrderCode(), due, user.id());
+            return OrderResponse.from(order, booking);
+        }
+        if (!order.getUserId().equals(user.id())) {
+            // Staff reached here (others were refused by lockForUser): nothing to collect at the counter
+            throw new BusinessRuleException(
+                    "Nhân viên chỉ thu phần còn lại của đơn đoàn đã đặt cọc; đơn đang ở trạng thái " + order.getStatus());
+        }
         if (order.isPaymentOverdue(clock.instant())) {
             throw new BusinessRuleException("Đơn đã quá hạn thanh toán, vui lòng đặt lại");
         }
-        GroupBooking booking = support.bookingOf(order);
         switch (order.getStatus()) {
-            case PENDING_PAYMENT, CONFIRMED -> {
+            case PENDING_PAYMENT -> {
                 order.recordPayment(order.getTotalAmount());
                 workflow.move(order, OrderStatus.PAID);
             }

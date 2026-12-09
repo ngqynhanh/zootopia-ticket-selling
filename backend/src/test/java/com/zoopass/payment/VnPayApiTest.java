@@ -148,11 +148,12 @@ class VnPayApiTest {
     }
 
     @Test
-    void groupOrderPaysTheRemainderAfterItsDeposit() throws Exception {
+    void theGroupBalanceIsNotPaidOnline() throws Exception {
         long orderId = order("CONFIRMED", "5000000", "1500000");
-        JsonNode link = createLink(orderId, ownerBearer);
-        assertThat(link.get("purpose").asText()).isEqualTo("REMAINING");
-        assertThat(link.get("amount").decimalValue()).isEqualByComparingTo("3500000");
+        mockMvc.perform(post("/api/v1/orders/" + orderId + "/payments/vnpay").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+                .andExpect(status().isUnprocessableEntity());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE order_id = ?", Integer.class, orderId))
+                .isZero();
     }
 
     @Test
