@@ -19,6 +19,11 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Optional<Ticket> findByQrToken(String qrToken);
 
+    /** Locks the ticket row so two gates scanning the same QR at once cannot both spend its last entries. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Ticket t WHERE t.qrToken = :qrToken")
+    Optional<Ticket> findByQrTokenForUpdate(@Param("qrToken") String qrToken);
+
     /** Locks the ticket row until the transaction ends (serializes e-mail re-sending). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM Ticket t WHERE t.id = :id")

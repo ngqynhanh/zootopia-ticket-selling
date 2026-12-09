@@ -71,8 +71,8 @@ these points:
 
 ## Week 4 – Search & advanced features
 
-- `check_ins` table and the gate check-in API.
-- `faqs` (full-text search), `animals`, `notifications`, `user_saved_activities`: SQL blocks in `e06fc07`. Add them as new migrations.
+- [x] `check_ins` table (`V5`) and the gate check-in API (`/check-ins`, 3 gates, 1–4 people per scan).
+- [x] `faqs` (full-text search), `animals`, `notifications`, `user_saved_activities`: migration `V6` (from the SQL blocks in `e06fc07`).
 - [x] VNPay sandbox: payment link, IPN and return URL (`/orders/{id}/payments/vnpay`); `OrderPaymentListener` moves the order on.
 - [x] HTML email templates (Thymeleaf): verification, password reset, payment receipt, visit reminder.
 - [x] Scheduled jobs (`ScheduledJobs`): visit reminders, group expiry, stale payment links, token cleanup.
