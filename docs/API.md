@@ -184,7 +184,7 @@ Each combo place counts as one person. Train, tour and guide services add no ent
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| GET | `/tickets/me?status=&page=&size=&sort=issuedAt:desc` | Logged in | Own tickets |
+| GET | `/tickets/me?status=&orderId=&page=&size=&sort=issuedAt:desc` | Logged in | Own tickets; `orderId` gives one order's ticket (empty if the order is not yours) |
 | GET | `/tickets/{id}` | Owner, Staff+ | Ticket details: entries used and remaining, status, validity. The QR token is never returned |
 | GET | `/tickets/{id}/qr?size=300` | Owner, Staff+ | QR code PNG (100–1000 px, `Cache-Control: no-store`) |
 | POST | `/tickets/{id}/resend-email` | Owner | Email the QR again (active tickets only, once per 5 minutes per ticket, else 429) |

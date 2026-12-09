@@ -39,14 +39,15 @@ public class TicketController {
         this.ticketService = ticketService;
     }
 
-    @Operation(summary = "My e-tickets, newest first (optional status filter)")
+    @Operation(summary = "My e-tickets, newest first (optional status and order filters)")
     @GetMapping("/tickets/me")
     public PageResponse<TicketResponse> mine(@AuthenticationPrincipal CurrentUser user,
                                              @RequestParam(required = false) TicketStatus status,
+                                             @RequestParam(required = false) Long orderId,
                                              @RequestParam(defaultValue = "0") int page,
                                              @RequestParam(defaultValue = "10") int size,
                                              @RequestParam(required = false) List<String> sort) {
-        return queries.mine(user, status,
+        return queries.mine(user, status, orderId,
                 PageRequests.of(page, size, sort, SORT_FIELDS, Sort.by(Sort.Order.desc("issuedAt"))));
     }
 

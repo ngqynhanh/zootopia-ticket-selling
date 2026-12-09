@@ -56,6 +56,17 @@ class OrderEndToEndTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].orderId").value(id))
                 .andExpect(jsonPath("$.content[0].status").value("ACTIVE"));
+
+        // The order page asks for this order's ticket; someone else's order gives nothing
+        mockMvc.perform(get("/api/v1/tickets/me").param("orderId", String.valueOf(id))
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].totalEntries").value(3));
+        mockMvc.perform(get("/api/v1/tickets/me").param("orderId", String.valueOf(id))
+                        .header(HttpHeaders.AUTHORIZATION, users.bearer(Role.CUSTOMER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
     }
 
     @Test
