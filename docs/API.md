@@ -70,8 +70,14 @@ Every list returns:
 ## Proof-document review → booking status
 
 After a review, the backend publishes `VerificationReviewedEvent(verificationId, groupBookingId, orderId,
-approved, note, reviewerId)`. The group-booking module uses it to update the booking's verification status
-and the order (`PENDING_VERIFICATION → APPROVED / REJECTED`). Clients see the result on the order.
+approved, note, reviewerId)`. `GroupVerificationListener` applies it in the same transaction:
+
+- a **rejected** document rejects the booking and the order (`PENDING_VERIFICATION → REJECTED`), with the
+  staff note as `rejectReason`;
+- the booking is **approved** (`→ APPROVED`, then the deposit can be paid) once none of its documents is
+  still pending.
+
+After a rejection the customer uploads a new document, then calls `POST /orders/{id}/resubmit`.
 
 Valid `documentType` values: `CONFIRMATION_LETTER`, `BENEFICIARY_LIST`, `MERIT_CERTIFICATE`, `ID_CARD`,
 `PORTRAIT_PHOTO`, `OTHER`.
@@ -91,7 +97,7 @@ All require login. Prices, discounts and the deposit are computed on the server 
 | GET | `/orders/{id}` | Owner, staff+ | One order with items and group details |
 | POST | `/orders/{id}/pay` | Owner | Mock payment of `nextPayment`: individual → `PAID`; group deposit → `CONFIRMED`, balance → `PAID` |
 | POST | `/orders/{id}/cancel` | Owner, staff+ | Optional body `{"reason": "..."}`; not after full payment |
-| POST | `/orders/{id}/resubmit` | Owner | Rejected group booking back to `PENDING_VERIFICATION` after new documents |
+| POST | `/orders/{id}/resubmit` | Owner | Rejected group booking back to `PENDING_VERIFICATION`; needs at least one new pending document (else 422) |
 
 Individual order body:
 
@@ -178,7 +184,7 @@ Each combo place counts as one person. Train, tour and guide services add no ent
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| GET | `/tickets/me?status=&page=&size=&sort=issuedAt:desc` | Logged in | Own tickets |
+| GET | `/tickets/me?status=&orderId=&page=&size=&sort=issuedAt:desc` | Logged in | Own tickets; `orderId` gives one order's ticket (empty if the order is not yours) |
 | GET | `/tickets/{id}` | Owner, Staff+ | Ticket details: entries used and remaining, status, validity. The QR token is never returned |
 | GET | `/tickets/{id}/qr?size=300` | Owner, Staff+ | QR code PNG (100–1000 px, `Cache-Control: no-store`) |
 | POST | `/tickets/{id}/resend-email` | Owner | Email the QR again (active tickets only, once per 5 minutes per ticket, else 429) |

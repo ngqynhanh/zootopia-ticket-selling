@@ -113,6 +113,15 @@ class GroupBookingTest {
         fetch(id).andExpect(jsonPath("$.status").value("REJECTED"))
                 .andExpect(jsonPath("$.group.rejectReason").value("Thiếu danh sách"));
 
+        // Sending it back needs a new document for staff to review
+        mockMvc.perform(post("/api/v1/orders/" + id + "/resubmit").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnprocessableEntity());
+        jdbc.update("""
+                INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url,
+                                           original_file_name, mime_type, file_size_bytes)
+                SELECT o.user_id, ?, o.id, 'BENEFICIARY_LIST', 'verifications/new.pdf', 'new.pdf', 'application/pdf', 10
+                FROM orders o WHERE o.id = ?
+                """, bookingId, id);
         mockMvc.perform(post("/api/v1/orders/" + id + "/resubmit").header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING_VERIFICATION"))

@@ -48,8 +48,12 @@ public class TicketQueryService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<TicketResponse> mine(CurrentUser user, TicketStatus status, Pageable pageable) {
+    /** The user's tickets; with {@code orderId}, only that order's (empty if the order is not theirs). */
+    public PageResponse<TicketResponse> mine(CurrentUser user, TicketStatus status, Long orderId, Pageable pageable) {
         List<Long> orderIds = orders.orderIdsOf(user.id());
+        if (orderId != null) {
+            orderIds = orderIds.contains(orderId) ? List.of(orderId) : List.of();
+        }
         if (orderIds.isEmpty()) {
             return PageResponse.of(Page.empty(pageable), ticketService::toResponse);
         }

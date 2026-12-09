@@ -17,6 +17,11 @@ public interface GroupBookingRepository extends JpaRepository<GroupBooking, Long
     @Query("SELECT gb FROM GroupBooking gb JOIN FETCH gb.policy WHERE gb.order.id IN :orderIds")
     List<GroupBooking> findByOrderIdIn(@Param("orderIds") Collection<Long> orderIds);
 
+    /** Proof documents of the booking still waiting for staff (table owned by the verification module). */
+    @Query(value = "SELECT count(*) FROM verifications WHERE group_booking_id = :id AND status = 'PENDING'",
+            nativeQuery = true)
+    long countPendingDocuments(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT gb FROM GroupBooking gb JOIN FETCH gb.order WHERE gb.id = :id")
     Optional<GroupBooking> findByIdForUpdate(@Param("id") Long id);
