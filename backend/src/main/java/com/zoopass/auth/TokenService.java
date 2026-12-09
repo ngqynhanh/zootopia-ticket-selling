@@ -94,6 +94,15 @@ public class TokenService {
         });
     }
 
+    /**
+     * Logs the user out on every device (password changed or reset). The refresh tokens are deleted rather than
+     * marked used: a device presenting a used token looks like token theft and would revoke the new session too.
+     */
+    @Transactional
+    public void logOutEverywhere(User user) {
+        repository.deleteAll(user.getId(), TokenPurpose.REFRESH);
+    }
+
     @Transactional
     public void revokeAll(User user, TokenPurpose purpose) {
         repository.revokeAll(user.getId(), purpose, clock.instant());

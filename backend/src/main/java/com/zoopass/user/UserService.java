@@ -54,8 +54,12 @@ public class UserService {
         return UserResponse.from(user);
     }
 
+    /**
+     * Changes the password and logs every session out, then returns a new refresh token for the caller's own
+     * session so only the other devices have to log in again.
+     */
     @Transactional
-    public void changePassword(Long id, UserRequests.ChangePassword request) {
+    public String changePassword(Long id, UserRequests.ChangePassword request) {
         User user = find(id);
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new FieldValidationException("currentPassword", "Mật khẩu hiện tại không đúng");
@@ -65,8 +69,9 @@ public class UserService {
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         // Other devices must log in again with the new password.
-        tokenService.revokeAll(user, TokenPurpose.REFRESH);
+        tokenService.logOutEverywhere(user);
         auditLog.record(AuditAction.PASSWORD_CHANGED, USER, id, null, null);
+        return tokenService.create(user, TokenPurpose.REFRESH);
     }
 
     // ----- admin -------------------------------------------------------------------------------

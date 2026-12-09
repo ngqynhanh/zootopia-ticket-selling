@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -109,6 +110,25 @@ class AuthFlowTest {
         // An attacker replays the old token: rejected, and the legitimate new token is revoked too.
         mockMvc.perform(post("/api/v1/auth/refresh").cookie(first)).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/v1/auth/refresh").cookie(second)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void changingThePasswordKeepsThisSessionAndLogsOutTheOthers() throws Exception {
+        String email = verifiedUser("chpw");
+        Cookie otherDevice = login(email, PASSWORD).andReturn().getResponse().getCookie(AuthController.REFRESH_COOKIE);
+        MvcResult thisDevice = login(email, PASSWORD).andReturn();
+        String access = com.jayway.jsonpath.JsonPath.read(thisDevice.getResponse().getContentAsString(), "$.accessToken");
+
+        Cookie renewed = mockMvc.perform(put("/api/v1/users/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
+                        .cookie(thisDevice.getResponse().getCookie(AuthController.REFRESH_COOKIE))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"Better1234\"}"))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(AuthController.REFRESH_COOKIE);
+
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(otherDevice)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(renewed)).andExpect(status().isOk());
     }
 
     @Test

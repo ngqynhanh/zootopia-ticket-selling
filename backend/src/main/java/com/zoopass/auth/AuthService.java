@@ -9,6 +9,7 @@ import com.zoopass.common.exception.ConflictException;
 import com.zoopass.common.exception.ErrorCode;
 import com.zoopass.config.AppProperties;
 import com.zoopass.notification.EmailService;
+import com.zoopass.notification.EmailTemplates;
 import com.zoopass.security.JwtService;
 import com.zoopass.user.Role;
 import com.zoopass.user.User;
@@ -37,6 +38,7 @@ public class AuthService {
     private final TokenService tokenService;
     private final LoginAttemptService loginAttempts;
     private final EmailService emailService;
+    private final EmailTemplates emailTemplates;
     private final AuditLogService auditLog;
     private final String frontendUrl;
     /** Compared against when the email is unknown, so both cases take the same time. */
@@ -44,13 +46,14 @@ public class AuthService {
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
                        TokenService tokenService, LoginAttemptService loginAttempts, EmailService emailService,
-                       AuditLogService auditLog, AppProperties properties) {
+                       EmailTemplates emailTemplates, AuditLogService auditLog, AppProperties properties) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.tokenService = tokenService;
         this.loginAttempts = loginAttempts;
         this.emailService = emailService;
+        this.emailTemplates = emailTemplates;
         this.auditLog = auditLog;
         this.frontendUrl = properties.frontendUrl();
         this.dummyHash = passwordEncoder.encode("timing-equalizer");
@@ -150,12 +153,15 @@ public class AuthService {
                 .ifPresent(user -> {
                     tokenService.revokeAll(user, TokenPurpose.PASSWORD_RESET);
                     String token = tokenService.create(user, TokenPurpose.PASSWORD_RESET);
-                    emailService.send(user.getEmail(), "ZooPass - Đặt lại mật khẩu",
+                    String link = frontendUrl + "/reset-password?token=" + token;
+                    long minutes = tokenService.ttl(TokenPurpose.PASSWORD_RESET).toMinutes();
+                    emailService.sendHtml(user.getEmail(), "ZooPass - Đặt lại mật khẩu",
                             "Xin chào " + user.getFullName() + ",\n\n"
-                                    + "Nhấn vào liên kết sau để đặt lại mật khẩu (hiệu lực "
-                                    + tokenService.ttl(TokenPurpose.PASSWORD_RESET).toMinutes() + " phút):\n"
-                                    + frontendUrl + "/reset-password?token=" + token + "\n\n"
-                                    + "Nếu bạn không yêu cầu, hãy bỏ qua email này.");
+                                    + "Nhấn vào liên kết sau để đặt lại mật khẩu (hiệu lực " + minutes + " phút):\n"
+                                    + link + "\n\n"
+                                    + "Nếu bạn không yêu cầu, hãy bỏ qua email này.",
+                            emailTemplates.render("reset-password",
+                                    Map.of("name", user.getFullName(), "link", link, "minutes", minutes)));
                 });
     }
 
@@ -164,7 +170,7 @@ public class AuthService {
         User user = tokenService.consume(request.token(), TokenPurpose.PASSWORD_RESET);
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         // Log out every device: a reset usually means the old password may be known to someone else.
-        tokenService.revokeAll(user, TokenPurpose.REFRESH);
+        tokenService.logOutEverywhere(user);
         auditLog.recordFor(user.getId(), user.getEmail(), AuditAction.PASSWORD_RESET, USER, user.getId(), null);
     }
 
@@ -177,11 +183,13 @@ public class AuthService {
 
     private void sendVerificationEmail(User user) {
         String token = tokenService.create(user, TokenPurpose.EMAIL_VERIFICATION);
-        emailService.send(user.getEmail(), "ZooPass - Xác thực email",
+        String link = frontendUrl + "/verify-email?token=" + token;
+        long hours = tokenService.ttl(TokenPurpose.EMAIL_VERIFICATION).toHours();
+        emailService.sendHtml(user.getEmail(), "ZooPass - Xác thực email",
                 "Xin chào " + user.getFullName() + ",\n\n"
                         + "Cảm ơn bạn đã đăng ký ZooPass. Nhấn vào liên kết sau để xác thực email (hiệu lực "
-                        + tokenService.ttl(TokenPurpose.EMAIL_VERIFICATION).toHours() + " giờ):\n"
-                        + frontendUrl + "/verify-email?token=" + token);
+                        + hours + " giờ):\n" + link,
+                emailTemplates.render("verify-email", Map.of("name", user.getFullName(), "link", link, "hours", hours)));
     }
 
     private static String blankToNull(String value) {

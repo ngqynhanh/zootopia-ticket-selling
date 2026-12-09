@@ -19,4 +19,14 @@ public interface UserTokenRepository extends JpaRepository<UserToken, Long> {
             WHERE t.user.id = :userId AND t.purpose = :purpose AND t.usedAt IS NULL
             """)
     int revokeAll(@Param("userId") Long userId, @Param("purpose") TokenPurpose purpose, @Param("now") Instant now);
+
+    /** Deletes every token of this purpose; a deleted refresh token is unknown, not "reused". */
+    @Modifying
+    @Query("DELETE FROM UserToken t WHERE t.user.id = :userId AND t.purpose = :purpose")
+    int deleteAll(@Param("userId") Long userId, @Param("purpose") TokenPurpose purpose);
+
+    /** Deletes tokens that expired or were used before {@code cutoff}; they can never be used again. */
+    @Modifying
+    @Query("DELETE FROM UserToken t WHERE t.expiresAt < :cutoff OR t.usedAt < :cutoff")
+    int deleteStale(@Param("cutoff") Instant cutoff);
 }

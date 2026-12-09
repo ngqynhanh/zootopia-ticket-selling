@@ -23,6 +23,7 @@
         <embedded-db-test.version>2.6.0</embedded-db-test.version>
         <embedded-postgres.version>2.1.0</embedded-postgres.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <zxing.version>3.5.3</zxing.version>
     </properties>
 
     <dependencies>
@@ -64,10 +65,21 @@
             <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- HTML email templates -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
         <!-- Verification and password-reset emails (SMTP) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <!-- QR codes for e-tickets (core only: PNG rendering is done with the JDK's ImageIO) -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>${zxing.version}</version>
         </dependency>
         <!-- Health checks for deployment platforms (Render/Railway) -->
         <dependency>
