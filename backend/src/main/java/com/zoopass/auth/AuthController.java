@@ -12,12 +12,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,16 +35,15 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Auth", description = "Registration, login, tokens, password reset")
 public class AuthController {
 
-    public static final String REFRESH_COOKIE = "zoopass_refresh";
-    private static final String COOKIE_PATH = "/api/v1/auth";
+    public static final String REFRESH_COOKIE = RefreshCookies.NAME;
 
     private final AuthService authService;
-    private final AppProperties.Security security;
+    private final RefreshCookies cookies;
     private final List<String> allowedOrigins;
 
-    public AuthController(AuthService authService, AppProperties properties) {
+    public AuthController(AuthService authService, RefreshCookies cookies, AppProperties properties) {
         this.authService = authService;
-        this.security = properties.security();
+        this.cookies = cookies;
         this.allowedOrigins = properties.cors().allowedOrigins();
     }
 
@@ -102,7 +99,7 @@ public class AuthController {
         checkOrigin(request);
         authService.logout(refreshToken);
         return ResponseEntity.noContent()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString())
+                .header(HttpHeaders.SET_COOKIE, cookies.clear())
                 .build();
     }
 
@@ -122,19 +119,8 @@ public class AuthController {
 
     private ResponseEntity<AuthResponse> withCookie(AuthService.Session session) {
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE,
-                        refreshCookie(session.refreshToken(), security.refreshTokenTtl()).toString())
+                .header(HttpHeaders.SET_COOKIE, cookies.issue(session.refreshToken()))
                 .body(session.response());
-    }
-
-    private ResponseCookie refreshCookie(String value, Duration maxAge) {
-        return ResponseCookie.from(REFRESH_COOKIE, value)
-                .httpOnly(true)
-                .secure(security.refreshCookieSecure())
-                .sameSite(security.refreshCookieSameSite())
-                .path(COOKIE_PATH)
-                .maxAge(maxAge)
-                .build();
     }
 
     /**

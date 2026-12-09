@@ -44,7 +44,7 @@ Every list returns:
 | POST | `/auth/forgot-password` | Public | `{email}`; always 202 |
 | POST | `/auth/reset-password` | Public | `{token, newPassword}` |
 | GET / PUT | `/users/me` | Logged in | Own profile |
-| PUT | `/users/me/password` | Logged in | `{currentPassword, newPassword}` |
+| PUT | `/users/me/password` | Logged in | `{currentPassword, newPassword}` → 204. Other devices are logged out; this one gets a new refresh cookie |
 | GET | `/users?q=&role=&active=&emailVerified=&createdFrom=&createdTo=` | Admin | Search users |
 | GET / PUT | `/users/{id}` | Admin | Read / edit a profile |
 | POST | `/users` | Admin | Create a user with any role |
@@ -298,7 +298,7 @@ Background jobs (`ScheduledJobs`, zoo time; crons under `app.jobs.*`, `-` switch
 | Job | Default | What it does |
 |---|---|---|
 | Unpaid order expiry (`OrderExpiryJob`) | every minute | `PENDING_PAYMENT` past its deadline → `EXPIRED` |
-| Visit reminders | 18:00 daily | Email tomorrow's visitors |
+| Visit reminders | 18:00 daily | Email tomorrow's visitors once (sent reminders are kept in the audit log, so a rerun sends no duplicates) |
 | Group expiry | 00:05 daily | `APPROVED` / `AWAITING_DEPOSIT` group orders past their visit date → `EXPIRED` |
 | Stale payments | hourly | VNPay links still `PENDING` after a day → `CANCELLED` |
 | Token cleanup | 03:30 daily | Delete used or expired login, verification and reset tokens older than 7 days |
