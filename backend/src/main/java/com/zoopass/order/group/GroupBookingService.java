@@ -155,6 +155,10 @@ public class GroupBookingService {
             throw new BusinessRuleException("Chỉ gửi duyệt lại được đơn đoàn đã bị từ chối");
         }
         GroupBooking booking = support.bookingOf(order);
+        // Without a new document there is nothing for staff to review, and the booking could never be approved.
+        if (bookings.countPendingDocuments(booking.getId()) == 0) {
+            throw new BusinessRuleException("Vui lòng tải lên minh chứng mới trước khi gửi duyệt lại");
+        }
         booking.resubmit();
         workflow.move(order, OrderStatus.PENDING_VERIFICATION);
         return OrderResponse.from(order, booking);

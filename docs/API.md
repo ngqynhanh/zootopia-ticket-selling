@@ -70,8 +70,14 @@ Every list returns:
 ## Proof-document review → booking status
 
 After a review, the backend publishes `VerificationReviewedEvent(verificationId, groupBookingId, orderId,
-approved, note, reviewerId)`. The group-booking module uses it to update the booking's verification status
-and the order (`PENDING_VERIFICATION → APPROVED / REJECTED`). Clients see the result on the order.
+approved, note, reviewerId)`. `GroupVerificationListener` applies it in the same transaction:
+
+- a **rejected** document rejects the booking and the order (`PENDING_VERIFICATION → REJECTED`), with the
+  staff note as `rejectReason`;
+- the booking is **approved** (`→ APPROVED`, then the deposit can be paid) once none of its documents is
+  still pending.
+
+After a rejection the customer uploads a new document, then calls `POST /orders/{id}/resubmit`.
 
 Valid `documentType` values: `CONFIRMATION_LETTER`, `BENEFICIARY_LIST`, `MERIT_CERTIFICATE`, `ID_CARD`,
 `PORTRAIT_PHOTO`, `OTHER`.
@@ -91,7 +97,7 @@ All require login. Prices, discounts and the deposit are computed on the server 
 | GET | `/orders/{id}` | Owner, staff+ | One order with items and group details |
 | POST | `/orders/{id}/pay` | Owner | Mock payment of `nextPayment`: individual → `PAID`; group deposit → `CONFIRMED`, balance → `PAID` |
 | POST | `/orders/{id}/cancel` | Owner, staff+ | Optional body `{"reason": "..."}`; not after full payment |
-| POST | `/orders/{id}/resubmit` | Owner | Rejected group booking back to `PENDING_VERIFICATION` after new documents |
+| POST | `/orders/{id}/resubmit` | Owner | Rejected group booking back to `PENDING_VERIFICATION`; needs at least one new pending document (else 422) |
 
 Individual order body:
 
