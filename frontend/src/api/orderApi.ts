@@ -72,6 +72,21 @@ export const orderApi = {
     return res.data;
   },
 
+  // ----- Staff: tìm đơn & thu tiền mặt phần còn lại tại quầy ---------------------
+  searchOrdersForStaff: async (q: string, signal?: AbortSignal): Promise<PageResponse<OrderResponse>> => {
+    const res = await apiClient.get<PageResponse<OrderResponse>>('/orders', {
+      params: { q, size: 5 },
+      signal,
+    });
+    return res.data;
+  },
+
+  /** Nhân viên ghi nhận đoàn đã trả phần còn lại bằng tiền mặt (đơn CONFIRMED → PAID). */
+  collectCashBalance: async (orderId: number): Promise<OrderResponse> => {
+    const res = await apiClient.post<OrderResponse>(`/orders/${orderId}/pay`);
+    return res.data;
+  },
+
   // ----- Payments (VNPay Sandbox) ----------------------------------------------
   createVnPayLink: async (orderId: number): Promise<VnPayLinkResponse> => {
     const res = await apiClient.post<VnPayLinkResponse>(`/orders/${orderId}/payments/vnpay`);

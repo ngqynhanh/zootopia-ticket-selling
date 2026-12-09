@@ -152,7 +152,8 @@ export function PaymentResultPage() {
   );
   const isSuccess = serverConfirmedPaid || (rawStatus === 'SUCCESS' && latestPayment?.status === 'SUCCESS');
   const statusMeta = order ? getOrderStatusMeta(order.status) : null;
-  const canPayAgain = Boolean(order && order.nextPayment > 0);
+  // Phần còn lại của đơn đoàn đã cọc (CONFIRMED) được trả tiền mặt tại quầy, không thanh toán lại online
+  const canPayAgain = Boolean(order && order.nextPayment > 0 && order.status !== 'CONFIRMED');
 
   return (
     <div className="max-w-xl mx-auto py-6">
@@ -222,7 +223,11 @@ export function PaymentResultPage() {
             </div>
             {order.nextPayment > 0 && (
               <div className="flex justify-between">
-                <dt className="text-gray-600">Số tiền còn cần thanh toán</dt>
+                <dt className="text-gray-600">
+                  {order.status === 'CONFIRMED'
+                    ? 'Còn lại (thanh toán tại quầy ngày tham quan)'
+                    : 'Số tiền còn cần thanh toán'}
+                </dt>
                 <dd className="font-bold text-amber-800">{formatVnd(order.nextPayment)}</dd>
               </div>
             )}

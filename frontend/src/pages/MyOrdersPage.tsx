@@ -48,12 +48,9 @@ const ALLOWED_EXT_BY_MIME: Record<string, string[]> = {
 const ALL_STATUSES = Object.keys(ORDER_STATUS_META) as OrderStatus[];
 const ALL_DOC_TYPES = Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[];
 
-const PAYABLE_STATUSES: OrderStatus[] = [
-  'PENDING_PAYMENT',
-  'APPROVED',
-  'AWAITING_DEPOSIT',
-  'CONFIRMED',
-];
+// Phần còn lại của đơn đoàn đã cọc (CONFIRMED) được thanh toán tiền mặt tại quầy vào ngày tham quan,
+// nhân viên ghi nhận trên trang Staff, nên khách không thanh toán online được.
+const PAYABLE_STATUSES: OrderStatus[] = ['PENDING_PAYMENT', 'APPROVED', 'AWAITING_DEPOSIT'];
 const CANCELLABLE_STATUSES: OrderStatus[] = [
   'PENDING_PAYMENT',
   'PENDING_VERIFICATION',
@@ -80,9 +77,6 @@ function validateProofFile(file: File): string | null {
 function getPayActionLabel(order: OrderResponse): string {
   if (order.status === 'APPROVED' || order.status === 'AWAITING_DEPOSIT') {
     return `Đặt cọc (${formatVnd(order.nextPayment)})`;
-  }
-  if (order.status === 'CONFIRMED') {
-    return `Thanh toán còn lại (${formatVnd(order.nextPayment)})`;
   }
   return `Thanh toán (${formatVnd(order.nextPayment)})`;
 }
@@ -641,7 +635,16 @@ export function MyOrdersPage() {
                         </div>
                         <p>
                           Đã thanh toán: <strong className="text-green-700">{formatVnd(order.paidAmount)}</strong>
-                          {order.nextPayment > 0 && (
+                          {order.nextPayment > 0 && order.status === 'CONFIRMED' && (
+                            <>
+                              {' '}
+                              · Còn lại thanh toán tại quầy ngày tham quan:{' '}
+                              <strong className="text-amber-800">
+                                {formatVnd(order.nextPayment)}
+                              </strong>
+                            </>
+                          )}
+                          {order.nextPayment > 0 && order.status !== 'CONFIRMED' && (
                             <>
                               {' '}
                               · Cần trả đợt này:{' '}
