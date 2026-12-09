@@ -21,6 +21,9 @@ export function Header() {
   const isAdminOrManager = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const isStaffMember =
     user?.role === 'STAFF' || user?.role === 'MANAGER' || user?.role === 'ADMIN';
+  // Nhân viên, quản lý, admin không mua vé: ẩn giỏ vé và "Vé của tôi"
+  const canBuy = !isStaffMember;
+  const isCustomer = user?.role === 'CUSTOMER';
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -81,7 +84,7 @@ export function Header() {
               </NavLink>
             ))}
 
-            {isAuthenticated && (
+            {isCustomer && (
               <NavLink to="/orders" className={desktopLinkClass}>
                 Vé của tôi
               </NavLink>
@@ -102,18 +105,20 @@ export function Header() {
 
           {/* Desktop Cart + Auth Actions */}
           <div className="hidden md:flex items-center gap-2">
-            <Link
-              to="/checkout"
-              className="relative p-2 rounded-lg text-gray-100 hover:bg-zoo-green-dark hover:text-ticket-gold transition-colors"
-              aria-label={`Giỏ vé (${totalItems} vé)`}
-            >
-              <ShoppingCart className="h-5 w-5" aria-hidden="true" />
-              {totalItems > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ticket-gold text-zoo-green-dark text-[10px] font-extrabold flex items-center justify-center">
-                  {totalItems}
-                </span>
-              )}
-            </Link>
+            {canBuy && (
+              <Link
+                to="/checkout"
+                className="relative p-2 rounded-lg text-gray-100 hover:bg-zoo-green-dark hover:text-ticket-gold transition-colors"
+                aria-label={`Giỏ vé (${totalItems} vé)`}
+              >
+                <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+                {totalItems > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-ticket-gold text-zoo-green-dark text-[10px] font-extrabold flex items-center justify-center">
+                    {totalItems}
+                  </span>
+                )}
+              </Link>
+            )}
 
             {isInitializing ? (
               <div
@@ -168,19 +173,21 @@ export function Header() {
 
           {/* Mobile Cart Icon + Hamburger Button */}
           <div className="md:hidden flex items-center gap-1">
-            <Link
-              to="/checkout"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="relative p-2 rounded-md text-gray-100 hover:bg-zoo-green-dark"
-              aria-label={`Giỏ vé (${totalItems} vé)`}
-            >
-              <ShoppingCart className="h-5 w-5" aria-hidden="true" />
-              {totalItems > 0 && (
-                <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-ticket-gold text-zoo-green-dark text-[10px] font-extrabold flex items-center justify-center">
-                  {totalItems}
-                </span>
-              )}
-            </Link>
+            {canBuy && (
+              <Link
+                to="/checkout"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="relative p-2 rounded-md text-gray-100 hover:bg-zoo-green-dark"
+                aria-label={`Giỏ vé (${totalItems} vé)`}
+              >
+                <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+                {totalItems > 0 && (
+                  <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-ticket-gold text-zoo-green-dark text-[10px] font-extrabold flex items-center justify-center">
+                    {totalItems}
+                  </span>
+                )}
+              </Link>
+            )}
 
             <button
               type="button"
@@ -217,15 +224,17 @@ export function Header() {
             </NavLink>
           ))}
 
-          <NavLink
-            to="/checkout"
-            className={mobileLinkClass}
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            Giỏ vé {totalItems > 0 ? `(${totalItems})` : ''}
-          </NavLink>
+          {canBuy && (
+            <NavLink
+              to="/checkout"
+              className={mobileLinkClass}
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
+              Giỏ vé {totalItems > 0 ? `(${totalItems})` : ''}
+            </NavLink>
+          )}
 
-          {isAuthenticated && (
+          {isCustomer && (
             <NavLink
               to="/orders"
               className={mobileLinkClass}

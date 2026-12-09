@@ -1294,7 +1294,11 @@ export function GroupBookingPage() {
             )}
           </div>
 
-          {isAuthenticated ? (
+          {isAuthenticated && user?.role !== 'CUSTOMER' ? (
+            <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700">
+              Tài khoản nhân viên / quản lý không đặt vé. Vui lòng dùng tài khoản khách hàng.
+            </div>
+          ) : isAuthenticated ? (
             <button
               type="submit"
               disabled={isSubmitting}

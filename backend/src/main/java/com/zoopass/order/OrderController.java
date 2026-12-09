@@ -44,6 +44,7 @@ public class OrderController {
     }
 
     @Operation(summary = "Create an individual order (priced on the server; pay within the timeout)")
+    @PreAuthorize("hasRole('CUSTOMER')")
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse create(@AuthenticationPrincipal CurrentUser user,
@@ -52,6 +53,7 @@ public class OrderController {
     }
 
     @Operation(summary = "Create a group booking (discounts from the group policy, guides, 30% deposit)")
+    @PreAuthorize("hasRole('CUSTOMER')")
     @PostMapping("/group-bookings")
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse createGroup(@AuthenticationPrincipal CurrentUser user,
