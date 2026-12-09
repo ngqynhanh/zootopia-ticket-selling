@@ -102,6 +102,13 @@ public class Payment {
         this.paidAt = paidAt;
     }
 
+    /** Cash taken at the counter: settled at once and signed by the staff member who received it. */
+    public void receiveCash(Long staffId, Instant paidAt) {
+        this.status = PaymentStatus.SUCCESS;
+        this.receivedBy = staffId;
+        this.paidAt = paidAt;
+    }
+
     /** @param status FAILED, or CANCELLED when the customer cancelled on the gateway page */
     public void fail(PaymentStatus status, String gatewayTxnNo, Map<String, String> response) {
         this.status = status;
@@ -143,6 +150,10 @@ public class Payment {
 
     public Instant getPaidAt() {
         return paidAt;
+    }
+
+    public Long getReceivedBy() {
+        return receivedBy;
     }
 
     public Instant getCreatedAt() {

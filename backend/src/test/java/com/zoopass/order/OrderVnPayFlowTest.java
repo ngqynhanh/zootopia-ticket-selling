@@ -13,8 +13,11 @@ import com.zoopass.support.IntegrationTest;
 import com.zoopass.support.TestUsers;
 import com.zoopass.support.VnPayCallbacks;
 import com.zoopass.user.Role;
+import com.zoopass.user.User;
 import com.zoopass.user.UserRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -103,12 +106,30 @@ class OrderVnPayFlowTest {
         assertThat(jdbc.queryForObject("SELECT total_entries FROM tickets WHERE order_id = ?", Integer.class, orderId))
                 .isEqualTo(35);
 
-        JsonNode balance = link(orderId);
-        assertThat(balance.get("purpose").asText()).isEqualTo("REMAINING");
-        assertThat(balance.get("amount").decimalValue().add(deposit.get("amount").decimalValue()))
-                .isEqualByComparingTo(created.get("totalAmount").decimalValue());
-        ipn(balance, "00");
+        // The balance is not paid online: the group pays it in cash at the counter and staff record it
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/orders/" + orderId + "/payments/vnpay")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnprocessableEntity());
+        TestUsers users = new TestUsers(userRepository, passwordEncoder, jwtService);
+        User cashier = users.create(Role.STAFF);
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/orders/" + orderId + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, users.bearer(cashier)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"));
         order(orderId).andExpect(jsonPath("$.status").value("PAID"));
+        Map<String, Object> cash = jdbc.queryForMap(
+                "SELECT amount, status, received_by FROM payments WHERE order_id = ? AND method = 'CASH'", orderId);
+        assertThat((BigDecimal) cash.get("amount")).isEqualByComparingTo(created.get("totalAmount").decimalValue()
+                .subtract(deposit.get("amount").decimalValue()));
+        assertThat(cash.get("status")).isEqualTo("SUCCESS");
+        assertThat(((Number) cash.get("received_by")).longValue()).isEqualTo(cashier.getId());
+        // ...and the group gets a receipt for it
+        assertThat(mail.to(created.get("contactEmail").asText()))
+                .anyMatch(sent -> sent.body().contains("tiền mặt tại quầy"));
+        // A second click finds nothing left to collect
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/orders/" + orderId + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, users.bearer(cashier)))
+                .andExpect(status().isUnprocessableEntity());
         // Paying the balance keeps the same ticket
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tickets WHERE order_id = ?", Integer.class, orderId))
                 .isEqualTo(1);

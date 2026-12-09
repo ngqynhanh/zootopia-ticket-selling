@@ -148,7 +148,10 @@ class OrderApiTest {
         mockMvc.perform(get("/api/v1/orders/" + id)).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/orders/" + id).header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(status().isOk());
+        // Staff only collect the cash balance of a group order, never pay for a customer
         mockMvc.perform(post("/api/v1/orders/" + id + "/pay").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(post("/api/v1/orders/" + id + "/pay").header(HttpHeaders.AUTHORIZATION, users.bearer(Role.CUSTOMER)))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/orders/me").header(HttpHeaders.AUTHORIZATION, bearer))
