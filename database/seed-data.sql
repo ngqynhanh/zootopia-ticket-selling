@@ -111,3 +111,114 @@ INSERT INTO promotions (code, description, discount_type, discount_value, max_di
     ('HE2026',     'Hè rực rỡ - giảm 15%',                 'PERCENT', 15,    80000, 200000, 500,  0, now() - interval '150 days', now() + interval '60 days',  TRUE),
     ('GIADINH50K', 'Giảm 50.000đ cho đơn gia đình',        'FIXED',   50000, NULL,  300000, 100,  100, now() - interval '120 days', now() + interval '30 days', TRUE),
     ('TET2026',    'Tết 2026 - giảm 20% (đã hết hạn)',     'PERCENT', 20,    100000, 0,     NULL, 0, now() - interval '330 days', now() - interval '300 days', FALSE);
+
+-- ---------------------------------------------------------------------
+-- 4. Individual orders, items, payments and e-tickets (40 orders)
+-- ---------------------------------------------------------------------
+DO $$
+DECLARE
+    customers  BIGINT[];
+    owner      users%ROWTYPE;
+    promo_id   BIGINT := (SELECT id FROM promotions WHERE code = 'ZOOHELLO');
+    v_created    TIMESTAMPTZ;
+    v_visit      DATE;
+    v_status     TEXT;
+    v_order   BIGINT;
+    v_sub        NUMERIC(12,2);
+    v_discount   NUMERIC(12,2);
+    v_total      NUMERIC(12,2);
+    v_entries    INTEGER;
+    v_paid_at    TIMESTAMPTZ;
+    v_expires    TIMESTAMPTZ;
+    v_adults     INTEGER;
+    v_children   INTEGER;
+BEGIN
+    SELECT array_agg(id ORDER BY id) INTO customers
+    FROM users WHERE email LIKE '%@demo.zoopass.vn' AND role = 'CUSTOMER' AND date_of_birth IS NOT NULL;
+
+    FOR i IN 1..40 LOOP
+        SELECT * INTO owner FROM users WHERE id = customers[(i - 1) % array_length(customers, 1) + 1];
+        -- Spread over the last ~150 days, newest orders last.
+        v_created := date_trunc('minute', now()) - make_interval(days => 150 - (i * 37) % 150, hours => (i * 5) % 9);
+        v_visit := (v_created AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + (i % 5);
+        v_status := CASE
+            WHEN i % 10 = 0 THEN 'CANCELLED'
+            WHEN i % 10 = 5 THEN 'EXPIRED'
+            WHEN v_visit < current_date THEN 'COMPLETED'
+            ELSE 'PAID'
+        END;
+
+        INSERT INTO orders (order_code, user_id, order_type, status, visit_date, contact_email, contact_phone,
+                            policy_accepted_at, payment_deadline, cancelled_at, cancel_reason, created_at, updated_at)
+        VALUES ('ZP' || to_char(v_created AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYMMDD') || 'D' || lpad(i::text, 5, '0'),
+                owner.id, 'INDIVIDUAL', v_status, v_visit, owner.email, owner.phone,
+                v_created, v_created + interval '15 minutes',
+                CASE WHEN v_status = 'CANCELLED' THEN v_created + interval '5 minutes' END,
+                CASE WHEN v_status = 'CANCELLED' THEN 'Khách đổi lịch tham quan' END,
+                v_created, v_created)
+        RETURNING id INTO v_order;
+
+        -- Gate tickets for everyone, plus a train ride or a combo for some orders.
+        v_adults := 1 + i % 3;
+        v_children := i % 3;
+        INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, line_total, created_at, updated_at)
+        SELECT v_order, t.id, 'ADULT', v_adults, t.price, v_adults * t.price, v_created, v_created
+        FROM ticket_types t WHERE t.code = 'GATE_ADULT';
+        IF v_children > 0 THEN
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, line_total, created_at, updated_at)
+            SELECT v_order, t.id, 'CHILD', v_children, t.price, v_children * t.price, v_created, v_created
+            FROM ticket_types t WHERE t.code = 'GATE_CHILD';
+        END IF;
+        IF i % 4 = 0 THEN
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, line_total, created_at, updated_at)
+            SELECT v_order, t.id, 'GENERAL', v_adults + v_children, t.price, (v_adults + v_children) * t.price, v_created, v_created
+            FROM ticket_types t WHERE t.code = 'TRAIN_ADULT';
+        END IF;
+        IF i % 7 = 3 THEN
+            INSERT INTO order_items (order_id, combo_id, visitor_group, quantity, unit_price, line_total, created_at, updated_at)
+            SELECT v_order, c.id, 'GENERAL', 2, c.price, 2 * c.price, v_created, v_created
+            FROM combos c WHERE c.code = 'COMBO_0' || (1 + i % 9);
+        END IF;
+
+        SELECT sum(line_total) INTO v_sub FROM order_items oi WHERE oi.order_id = v_order;
+        -- Every 6th order used the welcome code: 10%, at most 50 000.
+        v_discount := CASE WHEN i % 6 = 0 AND v_sub >= 100000 THEN least(round(v_sub * 0.10, -3), 50000) ELSE 0 END;
+        v_total := v_sub - v_discount;
+        UPDATE orders SET subtotal = v_sub, discount_amount = v_discount, total_amount = v_total,
+                          promotion_id = CASE WHEN v_discount > 0 THEN promo_id END
+        WHERE id = v_order;
+
+        IF v_status IN ('PAID', 'COMPLETED') THEN
+            v_paid_at := v_created + make_interval(mins => 2 + i % 7);
+            -- One failed attempt before the successful one, now and then.
+            IF i % 8 = 1 THEN
+                INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, created_at, updated_at)
+                VALUES (v_order, v_total, 'VNPAY', 'FULL', 'FAILED', 'SEEDF' || lpad(i::text, 6, '0'), v_created, v_created);
+            END IF;
+            INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, gateway_txn_no,
+                                  paid_at, created_at, updated_at)
+            VALUES (v_order, v_total, 'VNPAY', 'FULL', 'SUCCESS', 'SEED' || lpad(i::text, 6, '0'),
+                    (14000000 + i * 137)::text, v_paid_at, v_created, v_paid_at);
+            UPDATE orders SET paid_amount = v_total, updated_at = v_paid_at WHERE id = v_order;
+
+            -- One e-ticket per paid order. Entries: gate tickets x entries_per_unit, plus one per combo place.
+            SELECT coalesce(sum(CASE WHEN t.category IN ('GATE', 'PASS') THEN oi.quantity * t.entries_per_unit
+                                     WHEN oi.combo_id IS NOT NULL THEN oi.quantity ELSE 0 END), 0)
+            INTO v_entries
+            FROM order_items oi LEFT JOIN ticket_types t ON t.id = oi.ticket_type_id
+            WHERE oi.order_id = v_order;
+            -- 30 days after issue, but never before the end of the visit day (zoo time).
+            v_expires := greatest(v_paid_at + interval '30 days',
+                                ((v_visit + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'));
+            INSERT INTO tickets (order_id, qr_token, holder_name, total_entries, used_entries, status, valid_from,
+                                 expires_at, issued_at, created_at, updated_at)
+            VALUES (v_order, 'demo-' || md5('ticket' || i), owner.full_name, v_entries,
+                    CASE WHEN v_status = 'COMPLETED' THEN v_entries ELSE 0 END,
+                    CASE WHEN v_status = 'COMPLETED' THEN 'USED' ELSE 'ACTIVE' END,
+                    v_visit, v_expires, v_paid_at, v_paid_at, v_paid_at);
+        ELSIF v_status = 'EXPIRED' THEN
+            INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, created_at, updated_at)
+            VALUES (v_order, v_total, 'VNPAY', 'FULL', 'CANCELLED', 'SEEDX' || lpad(i::text, 6, '0'), v_created, v_created);
+        END IF;
+    END LOOP;
+END $$;
