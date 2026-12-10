@@ -1,7 +1,8 @@
-# Local full stack: PostgreSQL + backend.
+# Local full stack: PostgreSQL + backend + frontend (nginx).
 #   cp .env.example .env   (then edit the values)
 #   docker compose up -d --build
-# Backend: http://localhost:8080  ·  Swagger UI: http://localhost:8080/swagger-ui.html
+# App: http://localhost:5173  ·  API: http://localhost:8080  ·  Swagger UI: http://localhost:8080/swagger-ui.html
+# Demo data: see database/README.md
 services:
   db:
     image: postgres:16-alpine
@@ -12,7 +13,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       TZ: Asia/Ho_Chi_Minh
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -29,25 +30,50 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      TZ: Asia/Ho_Chi_Minh
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-zoopass}
       DB_USERNAME: ${POSTGRES_USER:-zoopass}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
-      # Local default only; production (Render/Railway) sets its own JWT_SECRET.
+      # Local default only; production sets its own JWT_SECRET.
       JWT_SECRET: ${JWT_SECRET:-local-compose-secret-change-me-0123456789}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+      REFRESH_COOKIE_SAME_SITE: ${REFRESH_COOKIE_SAME_SITE:-Lax}
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      MAIL_FROM: ${MAIL_FROM:-ZooPass <no-reply@zoopass.test>}
+      # Must match the volume below.
+      UPLOAD_DIR: /app/uploads
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      # Through the frontend's nginx, so the browser comes back to the same origin.
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:5173/api/v1/payments/vnpay/return}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
     ports:
       - "8080:8080"
     volumes:
       - backend-logs:/app/logs
       - backend-uploads:/app/uploads
+    healthcheck:
+      # /actuator/health is public; curl is installed in backend/Dockerfile.
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
 
-  # frontend:
-  #   Added when the React app is moved into ./frontend.
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:80"
 
 volumes:
   db-data:

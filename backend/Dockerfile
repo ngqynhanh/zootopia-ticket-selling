@@ -10,6 +10,8 @@ RUN mvn -B -q package -DskipTests
 # ---- Runtime stage: small JRE image, non-root user ----
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+# curl is used by the docker-compose healthcheck (GET /actuator/health).
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 1001 zoopass && mkdir -p /app/logs /app/uploads && chown zoopass /app/logs /app/uploads
 COPY --from=build /app/target/zoopass-backend-*.jar app.jar
 USER zoopass
