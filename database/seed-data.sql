@@ -1,0 +1,113 @@
+-- =====================================================================
+-- ZooPass demo data (week 5)
+--
+-- Run AFTER the backend has started once (Flyway creates the schema V1+ and the catalog in V3):
+--   docker compose exec -T db psql -U zoopass -d zoopass --single-transaction -v ON_ERROR_STOP=1 < database/seed-data.sql
+--
+-- * Re-runnable: everything created here is deleted first (demo users end with @demo.zoopass.vn,
+--   demo zones start with DEMO_, demo order codes contain a "D" after the date).
+-- * Every demo account uses the password  ZooPass@2026  (BCrypt, strength 10).
+-- * Dates are relative to now(), so the revenue report always shows the last ~5 months.
+-- * Proof documents only exist as rows: downloading one returns 404 because no file is on disk.
+-- * No BEGIN/COMMIT here: run it with --single-transaction (an error then leaves nothing behind).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 0. Remove the previous demo data
+-- ---------------------------------------------------------------------
+-- Orders cascade to order_items, payments, tickets, group_bookings and their verifications.
+DELETE FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE '%@demo.zoopass.vn');
+DELETE FROM users WHERE email LIKE '%@demo.zoopass.vn';
+DELETE FROM activities WHERE zone_id IN (SELECT id FROM zones WHERE code LIKE 'DEMO\_%');
+DELETE FROM zones WHERE code LIKE 'DEMO\_%';
+DELETE FROM promotions WHERE code IN ('ZOOHELLO', 'HE2026', 'GIADINH50K', 'TET2026');
+
+-- ---------------------------------------------------------------------
+-- 1. Users: 4 staff accounts + 30 customers
+-- ---------------------------------------------------------------------
+INSERT INTO users (email, password_hash, full_name, phone, date_of_birth, role, email_verified, is_active,
+                   last_login_at, created_at, updated_at)
+SELECT v.email, '$2a$10$wgSs0jmBNs/ejLzhZ60ZbO0T0fyi3.5UbY42zWScgsWi.soUFLGzm', v.full_name, v.phone,
+       v.dob::date, v.role, TRUE, TRUE,
+       now() - make_interval(days => v.days_ago / 3),
+       now() - make_interval(days => v.days_ago),
+       now() - make_interval(days => v.days_ago)
+FROM (VALUES
+    ('admin@demo.zoopass.vn',     'Trần Quốc Bảo',      '0903000001', '1985-03-12', 'ADMIN',    200),
+    ('manager@demo.zoopass.vn',   'Lê Thị Thu Hà',      '0903000002', '1988-07-21', 'MANAGER',  200),
+    ('staff1@demo.zoopass.vn',    'Phạm Minh Tuấn',     '0903000003', '1995-11-02', 'STAFF',    190),
+    ('staff2@demo.zoopass.vn',    'Võ Ngọc Hân',        '0903000004', '1997-01-30', 'STAFF',    190),
+    ('an.nguyen@demo.zoopass.vn',     'Nguyễn Văn An',      '0912000001', '1990-02-14', 'CUSTOMER', 180),
+    ('binh.tran@demo.zoopass.vn',     'Trần Thị Bình',      '0912000002', '1992-05-03', 'CUSTOMER', 176),
+    ('cuong.le@demo.zoopass.vn',      'Lê Hoàng Cường',     '0912000003', '1987-09-19', 'CUSTOMER', 170),
+    ('dung.pham@demo.zoopass.vn',     'Phạm Thùy Dung',     '0912000004', '1999-12-08', 'CUSTOMER', 165),
+    ('em.hoang@demo.zoopass.vn',      'Hoàng Gia Em',       '0912000005', '2001-04-25', 'CUSTOMER', 160),
+    ('giang.vu@demo.zoopass.vn',      'Vũ Trường Giang',    '0912000006', '1994-06-11', 'CUSTOMER', 158),
+    ('ha.dang@demo.zoopass.vn',       'Đặng Thu Hà',        '0912000007', '1996-08-30', 'CUSTOMER', 150),
+    ('hieu.bui@demo.zoopass.vn',      'Bùi Trung Hiếu',     '0912000008', '1989-10-17', 'CUSTOMER', 147),
+    ('khanh.do@demo.zoopass.vn',      'Đỗ Ngọc Khánh',      '0912000009', '1993-01-05', 'CUSTOMER', 140),
+    ('lan.ho@demo.zoopass.vn',        'Hồ Thị Lan',         '0912000010', '1986-03-28', 'CUSTOMER', 138),
+    ('long.ngo@demo.zoopass.vn',      'Ngô Thành Long',     '0912000011', '1998-07-07', 'CUSTOMER', 130),
+    ('mai.duong@demo.zoopass.vn',     'Dương Tuyết Mai',    '0912000012', '2000-09-09', 'CUSTOMER', 126),
+    ('nam.ly@demo.zoopass.vn',        'Lý Hoài Nam',        '0912000013', '1991-11-21', 'CUSTOMER', 120),
+    ('ngoc.truong@demo.zoopass.vn',   'Trương Bảo Ngọc',    '0912000014', '1997-02-16', 'CUSTOMER', 115),
+    ('phat.dinh@demo.zoopass.vn',     'Đinh Tấn Phát',      '0912000015', '1984-05-29', 'CUSTOMER', 110),
+    ('phuong.mai@demo.zoopass.vn',    'Mai Thanh Phương',   '0912000016', '1995-08-13', 'CUSTOMER', 104),
+    ('quan.ta@demo.zoopass.vn',       'Tạ Minh Quân',       '0912000017', '1999-10-01', 'CUSTOMER', 98),
+    ('quynh.lam@demo.zoopass.vn',     'Lâm Như Quỳnh',      '0912000018', '2002-12-24', 'CUSTOMER', 92),
+    ('son.cao@demo.zoopass.vn',       'Cao Hồng Sơn',       '0912000019', '1983-04-04', 'CUSTOMER', 85),
+    ('tam.luu@demo.zoopass.vn',       'Lưu Minh Tâm',       '0912000020', '1990-06-18', 'CUSTOMER', 80),
+    ('thao.phan@demo.zoopass.vn',     'Phan Phương Thảo',   '0912000021', '1996-09-27', 'CUSTOMER', 72),
+    ('thinh.trinh@demo.zoopass.vn',   'Trịnh Quốc Thịnh',   '0912000022', '1992-01-12', 'CUSTOMER', 66),
+    ('trang.kieu@demo.zoopass.vn',    'Kiều Thu Trang',     '0912000023', '1998-03-03', 'CUSTOMER', 60),
+    ('tri.quach@demo.zoopass.vn',     'Quách Đức Trí',      '0912000024', '1988-05-15', 'CUSTOMER', 52),
+    ('uyen.ton@demo.zoopass.vn',      'Tôn Nữ Phương Uyên', '0912000025', '2003-07-20', 'CUSTOMER', 45),
+    ('viet.la@demo.zoopass.vn',       'La Quốc Việt',       '0912000026', '1994-09-08', 'CUSTOMER', 38),
+    ('xuan.ung@demo.zoopass.vn',      'Ưng Thị Xuân',       '0912000027', '1987-11-11', 'CUSTOMER', 30),
+    ('yen.chau@demo.zoopass.vn',      'Châu Hải Yến',       '0912000028', '2001-02-02', 'CUSTOMER', 21),
+    ('maiamhoahong@demo.zoopass.vn',  'Mái ấm Hoa Hồng',    '0283000001', NULL,         'CUSTOMER', 60),
+    ('truongmamnon.sen@demo.zoopass.vn', 'Trường Mầm non Hoa Sen', '0283000002', NULL,  'CUSTOMER', 50)
+) AS v(email, full_name, phone, dob, role, days_ago);
+
+-- ---------------------------------------------------------------------
+-- 2. Zones and daily activities (the map and schedule pages)
+-- ---------------------------------------------------------------------
+INSERT INTO zones (code, name, zone_type, description, highlights, map_x, map_y) VALUES
+    ('DEMO_GATE_NBK',     'Cổng chính Nguyễn Bỉnh Khiêm', 'GATE',       'Cổng chính, quầy vé và gửi xe.', 'Quầy vé, gửi xe máy', 12, 80),
+    ('DEMO_GATE_NTMK',    'Cổng Nguyễn Thị Minh Khai',    'GATE',       'Cổng phụ phía đường Nguyễn Thị Minh Khai.', NULL, 88, 85),
+    ('DEMO_BIG_CATS',     'Khu thú dữ',                   'ANIMAL',     'Hổ Bengal, sư tử, báo hoa mai.', 'Hổ trắng, sư tử châu Phi', 40, 30),
+    ('DEMO_ELEPHANTS',    'Khu voi',                      'ANIMAL',     'Voi châu Á và khu tắm voi.', 'Giờ cho voi ăn 9:00', 55, 42),
+    ('DEMO_PRIMATES',     'Khu linh trưởng',              'ANIMAL',     'Vượn, khỉ, đười ươi.', 'Đười ươi Borneo', 62, 22),
+    ('DEMO_GIRAFFES',     'Khu hươu cao cổ',              'ANIMAL',     'Sàn quan sát cho hươu ăn.', 'Cho hươu ăn lá', 30, 55),
+    ('DEMO_REPTILES',     'Nhà bò sát',                   'ANIMAL',     'Rắn, trăn, cá sấu, rùa.', 'Cá sấu nước ngọt', 70, 60),
+    ('DEMO_ORCHIDS',      'Vườn lan',                     'PLANT',      'Hơn 100 loài lan và cây cảnh.', 'Lan rừng Việt Nam', 22, 35),
+    ('DEMO_MUSEUM',       'Bảo tàng Lịch sử',             'HERITAGE',   'Công trình kiến trúc Pháp 1929.', NULL, 18, 62),
+    ('DEMO_PLAYGROUND',   'Khu vui chơi thiếu nhi',       'PLAYGROUND', 'Xe lửa, xe điện và trò chơi cho bé.', 'Xe lửa vòng quanh vườn', 78, 40),
+    ('DEMO_FOOD_COURT',   'Khu ẩm thực',                  'FOOD',       'Quầy ăn uống và nghỉ chân.', NULL, 48, 70);
+
+INSERT INTO activities (zone_id, title, activity_type, description, start_time, end_time, days_of_week, weeks_of_month)
+SELECT z.id, v.title, v.activity_type, v.description, v.start_time::time, v.end_time::time,
+       v.days::smallint[], v.weeks::smallint[]
+FROM (VALUES
+    ('DEMO_ELEPHANTS',  'Cho voi ăn',                 'FEEDING',     'Xem nhân viên cho voi ăn và tắm voi.', '09:00', '09:30', '{1,2,3,4,5,6,7}', NULL),
+    ('DEMO_BIG_CATS',   'Cho hổ, sư tử ăn',           'FEEDING',     'Giờ ăn của thú dữ.',                  '15:30', '16:00', '{1,2,3,4,5,6,7}', NULL),
+    ('DEMO_GIRAFFES',   'Cho hươu cao cổ ăn',         'INTERACTION', 'Du khách cho hươu ăn lá tại sàn quan sát.', '10:00', '10:45', '{6,7}', NULL),
+    ('DEMO_PRIMATES',   'Giờ ăn của đười ươi',        'FEEDING',     NULL,                                  '11:00', '11:20', '{1,2,3,4,5,6,7}', NULL),
+    ('DEMO_REPTILES',   'Tìm hiểu về bò sát',         'SHOW',        'Nói chuyện chuyên đề cùng chuyên viên.', '14:00', '14:40', '{2,4,6}', NULL),
+    ('DEMO_ORCHIDS',    'Hướng dẫn chăm sóc lan',     'EVENT',       'Workshop cuối tuần.',                 '08:30', '10:00', '{7}', '{1,3}'),
+    ('DEMO_MUSEUM',     'Tham quan có thuyết minh',   'EVENT',       'Thuyết minh lịch sử Thảo Cầm Viên.',  '09:30', '10:30', '{6,7}', NULL),
+    ('DEMO_PLAYGROUND', 'Idol Zoobiz',                'SHOW',        'Chương trình biểu diễn cho thiếu nhi.', '16:00', '17:00', '{7}', '{2,4}'),
+    ('DEMO_ELEPHANTS',  'Gặp gỡ chuyên viên chăm sóc voi', 'INTERACTION', NULL,                           '14:30', '15:00', '{3,5}', NULL),
+    ('DEMO_PRIMATES',   'Làm giàu môi trường sống',   'EVENT',       'Xem các trò chơi trí tuệ cho linh trưởng.', '13:00', '13:30', '{1,3,5}', NULL)
+) AS v(zone_code, title, activity_type, description, start_time, end_time, days, weeks)
+JOIN zones z ON z.code = v.zone_code;
+
+-- ---------------------------------------------------------------------
+-- 3. Promotions (one expired, one used up)
+-- ---------------------------------------------------------------------
+INSERT INTO promotions (code, description, discount_type, discount_value, max_discount, min_order_amount,
+                        max_uses, used_count, valid_from, valid_to, is_active) VALUES
+    ('ZOOHELLO',   'Giảm 10% cho đơn đầu tiên',            'PERCENT', 10,    50000, 100000, NULL, 0, now() - interval '200 days', now() + interval '200 days', TRUE),
+    ('HE2026',     'Hè rực rỡ - giảm 15%',                 'PERCENT', 15,    80000, 200000, 500,  0, now() - interval '150 days', now() + interval '60 days',  TRUE),
+    ('GIADINH50K', 'Giảm 50.000đ cho đơn gia đình',        'FIXED',   50000, NULL,  300000, 100,  100, now() - interval '120 days', now() + interval '30 days', TRUE),
+    ('TET2026',    'Tết 2026 - giảm 20% (đã hết hạn)',     'PERCENT', 20,    100000, 0,     NULL, 0, now() - interval '330 days', now() - interval '300 days', FALSE);
