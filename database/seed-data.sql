@@ -222,3 +222,145 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+
+
+-- ---------------------------------------------------------------------
+-- 5. Group bookings: one of each state of the group flow (7 orders)
+-- ---------------------------------------------------------------------
+DO $$
+DECLARE
+    g          RECORD;
+    owner      users%ROWTYPE;
+    staff_id   BIGINT := (SELECT id FROM users WHERE email = 'staff1@demo.zoopass.vn');
+    v_created    TIMESTAMPTZ;
+    v_order   BIGINT;
+    v_booking BIGINT;
+    v_total      NUMERIC(12,2);
+    v_deposit    NUMERIC(12,2);
+    v_paid       NUMERIC(12,2);
+    v_paid_at    TIMESTAMPTZ;
+    v_entries    INTEGER;
+    n          INTEGER := 0;
+BEGIN
+    FOR g IN SELECT * FROM (VALUES
+        -- owner email, category, order status, verification, visitors, guides, days ago created, visit in days
+        ('maiamhoahong@demo.zoopass.vn',     'SOCIAL_WELFARE',      'PENDING_VERIFICATION', 'PENDING',      25, 0, 2,  12),
+        ('maiamhoahong@demo.zoopass.vn',     'SOCIAL_WELFARE',      'REJECTED',             'REJECTED',     30, 1, 6,  15),
+        ('son.cao@demo.zoopass.vn',          'REVOLUTIONARY_MERIT', 'APPROVED',             'APPROVED',     12, 0, 4,  9),
+        ('tam.luu@demo.zoopass.vn',          'STANDARD',            'AWAITING_DEPOSIT',     'NOT_REQUIRED', 45, 1, 1,  20),
+        ('truongmamnon.sen@demo.zoopass.vn', 'PRESCHOOL',           'CONFIRMED',            'NOT_REQUIRED', 32, 1, 10, 6),
+        ('hieu.bui@demo.zoopass.vn',         'STANDARD',            'COMPLETED',            'NOT_REQUIRED', 60, 2, 70, -55),
+        ('maiamhoahong@demo.zoopass.vn',     'SOCIAL_WELFARE',      'CONFIRMED',            'APPROVED',     20, 0, 20, 3)
+    ) AS v(email, category, status, verification, visitors, guides, days_ago, visit_in)
+    LOOP
+        n := n + 1;
+        SELECT * INTO owner FROM users WHERE email = g.email;
+        v_created := date_trunc('minute', now()) - make_interval(days => g.days_ago, hours => n);
+
+        INSERT INTO orders (order_code, user_id, order_type, status, visit_date, contact_email, contact_phone,
+                            policy_accepted_at, note, created_at, updated_at)
+        VALUES ('ZG' || to_char(v_created AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYMMDD') || 'D' || lpad(n::text, 5, '0'),
+                owner.id, 'GROUP', g.status, current_date + g.visit_in, owner.email, owner.phone,
+                v_created, 'Đoàn tham quan - dữ liệu demo', v_created, v_created)
+        RETURNING id INTO v_order;
+
+        -- Lines priced with the group policy of each category (see group_policies in V3).
+        IF g.category = 'STANDARD' THEN
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'GENERAL', g.visitors, price, 10, g.visitors * price * 0.9 FROM ticket_types WHERE code = 'GATE_ADULT';
+        ELSIF g.category = 'PRESCHOOL' THEN
+            -- 30 pupils at -40%, 2 teachers free (one free adult per 10 pupils).
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'STUDENT', g.visitors - 2, price, 40, (g.visitors - 2) * price * 0.6 FROM ticket_types WHERE code = 'GATE_CHILD';
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'TEACHER', 2, price, 100, 0 FROM ticket_types WHERE code = 'GATE_ADULT';
+        ELSIF g.category = 'SOCIAL_WELFARE' THEN
+            -- Beneficiaries free, support staff -50%.
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'BENEFICIARY', g.visitors - 3, price, 100, 0 FROM ticket_types WHERE code = 'GATE_CHILD';
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'SUPPORT_STAFF', 3, price, 50, 3 * price * 0.5 FROM ticket_types WHERE code = 'GATE_ADULT';
+        ELSE
+            -- Revolutionary merit: gate free; the train ride is paid.
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'BENEFICIARY', g.visitors, price, 100, 0 FROM ticket_types WHERE code = 'GATE_ADULT';
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+            SELECT v_order, id, 'GENERAL', g.visitors, price, 0, g.visitors * price FROM ticket_types WHERE code = 'TRAIN_ADULT';
+        END IF;
+        IF g.guides > 0 THEN
+            INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, line_total)
+            SELECT v_order, id, 'GENERAL', g.guides, price, g.guides * price FROM ticket_types WHERE code = 'GUIDE_VI';
+        END IF;
+
+        SELECT sum(line_total) INTO v_total FROM order_items oi WHERE oi.order_id = v_order;
+        v_deposit := round(v_total * 0.30, -3);
+        UPDATE orders SET subtotal = v_total, total_amount = v_total WHERE id = v_order;
+
+        INSERT INTO group_bookings (order_id, group_policy_id, organization_name, organization_address, contact_name,
+                                    contact_phone, total_visitors, guide_count, guide_language, deposit_amount,
+                                    verification_status, reviewed_by, reviewed_at, reject_reason, created_at, updated_at)
+        VALUES (v_order, (SELECT id FROM group_policies WHERE group_category = g.category), owner.full_name,
+                '2 Nguyễn Bỉnh Khiêm, Bến Nghé, Quận 1, TP.HCM', owner.full_name, owner.phone, g.visitors,
+                g.guides, CASE WHEN g.guides > 0 THEN 'VI' END, v_deposit, g.verification,
+                CASE WHEN g.verification IN ('APPROVED', 'REJECTED') THEN staff_id END,
+                CASE WHEN g.verification IN ('APPROVED', 'REJECTED') THEN v_created + interval '1 day' END,
+                CASE WHEN g.verification = 'REJECTED' THEN 'Danh sách đối tượng chưa có xác nhận của địa phương' END,
+                v_created, v_created)
+        RETURNING id INTO v_booking;
+
+        -- Proof documents for the categories that need them.
+        IF g.verification <> 'NOT_REQUIRED' THEN
+            INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url,
+                                       original_file_name, mime_type, file_size_bytes, status, reviewer_id,
+                                       reviewer_note, reviewed_at, created_at, updated_at)
+            VALUES
+                (owner.id, v_booking, v_order,
+                 CASE WHEN g.category = 'REVOLUTIONARY_MERIT' THEN 'MERIT_CERTIFICATE' ELSE 'CONFIRMATION_LETTER' END,
+                 'verifications/demo-' || v_booking || '-1.pdf', 'Giay-xac-nhan.pdf', 'application/pdf', 284311,
+                 CASE g.verification WHEN 'PENDING' THEN 'PENDING' ELSE 'APPROVED' END,
+                 CASE WHEN g.verification <> 'PENDING' THEN staff_id END,
+                 CASE WHEN g.verification <> 'PENDING' THEN 'Giấy tờ hợp lệ' END,
+                 CASE WHEN g.verification <> 'PENDING' THEN v_created + interval '1 day' END, v_created, v_created),
+                (owner.id, v_booking, v_order, 'BENEFICIARY_LIST',
+                 'verifications/demo-' || v_booking || '-2.jpg', 'Danh-sach-doan.jpg', 'image/jpeg', 1048576,
+                 CASE g.verification WHEN 'PENDING' THEN 'PENDING' WHEN 'REJECTED' THEN 'REJECTED' ELSE 'APPROVED' END,
+                 CASE WHEN g.verification <> 'PENDING' THEN staff_id END,
+                 CASE g.verification WHEN 'REJECTED' THEN 'Ảnh mờ, thiếu dấu xác nhận'
+                                     WHEN 'APPROVED' THEN 'Đã đối chiếu danh sách' END,
+                 CASE WHEN g.verification <> 'PENDING' THEN v_created + interval '1 day' END, v_created, v_created);
+        END IF;
+
+        -- Payments: deposit for CONFIRMED, deposit + remaining for COMPLETED.
+        v_paid := 0;
+        IF g.status IN ('CONFIRMED', 'COMPLETED') THEN
+            v_paid_at := v_created + interval '2 days';
+            INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, gateway_txn_no, paid_at, created_at, updated_at)
+            VALUES (v_order, v_deposit, 'VNPAY', 'DEPOSIT', 'SUCCESS', 'SEEDG' || lpad(n::text, 5, '0') || 'D',
+                    (15000000 + n)::text, v_paid_at, v_paid_at, v_paid_at);
+            v_paid := v_deposit;
+        END IF;
+        IF g.status = 'COMPLETED' THEN
+            INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, gateway_txn_no, paid_at, created_at, updated_at)
+            VALUES (v_order, v_total - v_deposit, 'VNPAY', 'REMAINING', 'SUCCESS', 'SEEDG' || lpad(n::text, 5, '0') || 'R',
+                    (15100000 + n)::text, v_paid_at + interval '7 days', v_paid_at + interval '7 days', v_paid_at + interval '7 days');
+            v_paid := v_total;
+        END IF;
+        UPDATE orders SET paid_amount = v_paid WHERE id = v_order;
+
+        -- Group e-ticket once the deposit is paid. Guides and the train add no entries.
+        IF g.status IN ('CONFIRMED', 'COMPLETED') THEN
+            SELECT sum(oi.quantity * t.entries_per_unit) INTO v_entries
+            FROM order_items oi JOIN ticket_types t ON t.id = oi.ticket_type_id
+            WHERE oi.order_id = v_order AND t.category = 'GATE';
+            INSERT INTO tickets (order_id, qr_token, holder_name, total_entries, used_entries, status, valid_from,
+                                 expires_at, issued_at, created_at, updated_at)
+            VALUES (v_order, 'demo-' || md5('group' || n), owner.full_name, v_entries,
+                    CASE WHEN g.status = 'COMPLETED' THEN v_entries ELSE 0 END,
+                    CASE WHEN g.status = 'COMPLETED' THEN 'USED' ELSE 'ACTIVE' END,
+                    current_date + g.visit_in,
+                    greatest(v_paid_at + interval '30 days',
+                             ((current_date + g.visit_in + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')),
+                    v_paid_at, v_paid_at, v_paid_at);
+        END IF;
+    END LOOP;
+END $$;
