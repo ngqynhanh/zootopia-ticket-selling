@@ -71,6 +71,7 @@ Integration tests run against a real embedded PostgreSQL, the same database engi
 | `UPLOAD_DIR` | `uploads` (Docker: `/app/uploads` volume) | Where proof documents are stored; never served publicly |
 | `VNPAY_TMN_CODE` / `VNPAY_HASH_SECRET` | – | VNPay sandbox merchant code and secret ([register](https://sandbox.vnpayment.vn/devreg/)); when unset, online payment returns 422 |
 | `VNPAY_RETURN_URL` | `http://localhost:8080/api/v1/payments/vnpay/return` | Public URL of the return endpoint (set to the deployed API) |
+| `SWAGGER_ENABLED` | `true` | Swagger UI and `/api-docs` (prod profile) |
 | `PORT` | `8080` | HTTP port (Render/Railway set it) |
 | `LOG_FILE` | `logs/zoopass.log` | Rolling log file (daily / 10 MB, 14 days) |
 
@@ -106,7 +107,7 @@ separate from request/response DTOs (records).
 - Status codes:
 
   | Code | When |
-  |---|---|
+    |---|---|
   | 200 / 201 / 204 | Success |
   | 400 | Validation error |
   | 401 / 403 | Not authenticated / not allowed |
