@@ -12,6 +12,7 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
     "axios": "^1.21.1",
+    "chart.js": "^4.6.3",
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

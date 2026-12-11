@@ -30,6 +30,9 @@ const PaymentResultPage = lazy(() =>
 const StaffDashboardPage = lazy(() =>
   import('./pages/StaffDashboardPage').then((m) => ({ default: m.StaffDashboardPage }))
 );
+const AdminDashboardPage = lazy(() =>
+  import('./pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
 const AdminTicketsPage = lazy(() =>
   import('./pages/admin/AdminTicketsPage').then((m) => ({ default: m.AdminTicketsPage }))
 );
@@ -125,7 +128,8 @@ function App() {
                     </ProtectedRoute>
                   }
                 >
-                  <Route index element={<Navigate to="tickets" replace />} />
+                  <Route index element={<Navigate to="dashboard" replace />} />
+                  <Route path="dashboard" element={<AdminDashboardPage />} />
                   <Route path="tickets" element={<AdminTicketsPage />} />
                   <Route path="combos" element={<AdminCombosPage />} />
                   <Route
