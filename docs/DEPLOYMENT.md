@@ -129,9 +129,9 @@ These passwords are public. Change them (Profile → Đổi mật khẩu) on a s
 
 ## Checklist after deploying
 
-- [ ] The home page loads, and refreshing `/tickets` does not give a 404.
-- [ ] Log in as each role; the session survives a page reload (refresh cookie works).
-- [ ] Buy a ticket (VNPay sandbox, or "Trả nhanh (Test)"), then see the QR under "Vé của tôi".
-- [ ] Staff: review a group document, check in a QR, record a group's cash balance.
-- [ ] Manager: ticket types and combos; Admin: users and audit log.
+- [X] The home page loads, and refreshing `/tickets` does not give a 404.
+- [X] Log in as each role; the session survives a page reload (refresh cookie works).
+- [X] Buy a ticket (VNPay sandbox, or "Trả nhanh (Test)"), then see the QR under "Vé của tôi".
+- [X] Staff: review a group document, check in a QR, record a group's cash balance.
+- [X] Manager: ticket types and combos; Admin: users and audit log.
 - [ ] `/swagger-ui.html` opens.
