@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://zoopass-deploy.onrender.com/api/:path*" },
+    { "source": "/swagger-ui.html", "destination": "https://zoopass-deploy.onrender.com/swagger-ui.html" },
+    { "source": "/swagger-ui/:path*", "destination": "https://zoopass-deploy.onrender.com/swagger-ui/:path*" },
+    { "source": "/api-docs/:path*", "destination": "https://zoopass-deploy.onrender.com/api-docs/:path*" },
+    { "source": "/api-docs", "destination": "https://zoopass-deploy.onrender.com/api-docs" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
