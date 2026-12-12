@@ -59,6 +59,7 @@ Every list returns:
 | GET | `/combos?q=&active=&minPrice=&maxPrice=&maxDuration=&groupSize=&age=` | Public | Search combos |
 | GET, POST, PUT, DELETE, PATCH restore | `/combos…` | As ticket types | Combo CRUD |
 | GET | `/settings/public` | Public | Opening hours, sales cut-off, group size, deposit % |
+| GET | `/faqs?q=&category=&page=&size=` | Public | Published FAQs; `q` is a full-text search (see [FAQ search](#faq-search)) |
 | POST | `/group-bookings/{id}/documents` | Booking owner | Multipart `file` (JPG/PNG/WEBP/PDF ≤ 5 MB, checked by content) + `documentType`; only before the order is decided; max 10 per booking |
 | GET | `/group-bookings/{id}/documents` | Owner, Staff+ | Documents of a booking |
 | GET | `/verifications/{id}` | Owner, Staff+ | Document details |
@@ -66,6 +67,38 @@ Every list returns:
 | DELETE | `/verifications/{id}` | Uploader | Only while still pending |
 | GET | `/verifications?status=&documentType=&groupBookingId=&uploadedBy=&from=&to=` | Staff, Manager, Admin | Review queue (default: pending, oldest first) with organization name |
 | PATCH | `/verifications/{id}/review` | Staff, Manager, Admin | `{approved, note}`; note required to reject; not on your own upload; only while the order is `PENDING_VERIFICATION` (else 422) |
+
+## FAQ search
+
+`GET /api/v1/faqs` is public and returns published FAQs in the usual page shape (`content`, `page`, `size`,
+`totalElements`, `totalPages`, `from`, `to`).
+
+| Parameter | Meaning |
+|---|---|
+| `q` | Words to find in the question or the answer, at most 100 characters. Every word must match; case and extra spaces are ignored. Best matches come first. |
+| `category` | `TICKET`, `SERVICE`, `GROUP`, `RULE`, `DIRECTION` or `OTHER` |
+| `page`, `size` | As in every list (size 1–100). Sorting is fixed: by relevance with `q`, else by category and display order. |
+
+How it works: `faqs.search_vector` is a `tsvector` column that PostgreSQL generates from the question and the answer
+(`simple` configuration, because PostgreSQL has no Vietnamese stemmer), with a GIN index. The query uses
+`search_vector @@ plainto_tsquery('simple', :q)` and orders by `ts_rank`. `plainto_tsquery` takes plain words, so
+user input never needs escaping, and `:q` is a bound parameter.
+
+```http
+GET /api/v1/faqs?q=đặt cọc
+```
+
+```json
+{
+  "content": [
+    { "id": 8, "category": "GROUP", "question": "Đoàn đặt cọc bao nhiêu?",
+      "answer": "Đặt cọc 30% online; phần còn lại thanh toán tiền mặt tại quầy vào ngày tham quan." }
+  ],
+  "page": 0, "size": 20, "totalElements": 1, "totalPages": 1, "from": 1, "to": 1
+}
+```
+
+Errors: `q` longer than 100 characters, an unknown `category` or an invalid `size` → 400 `VALIDATION_FAILED`.
 
 ## Proof-document review → booking status
 

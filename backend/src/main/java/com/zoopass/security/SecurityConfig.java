@@ -60,7 +60,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         // Public read-only data for guests
                         .requestMatchers(HttpMethod.GET, "/api/v1/ticket-types/**", "/api/v1/combos/**",
-                                "/api/v1/settings/public").permitAll()
+                                "/api/v1/settings/public", "/api/v1/faqs/**").permitAll()
                         // VNPay calls the IPN and redirects the browser to the return URL; both are checked
                         // by their HMAC signature instead of a login.
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/ipn",

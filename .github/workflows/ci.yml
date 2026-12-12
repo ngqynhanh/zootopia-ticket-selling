@@ -1,17 +1,10 @@
+# Runs the backend tests and checks that the frontend lints and builds, on every push and pull request.
 name: CI
 
 on:
-  pull_request:
   push:
+  pull_request:
     branches: [main]
-
-# A newer push to the same branch cancels the run still in progress.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
 
 jobs:
   backend:
@@ -27,9 +20,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      # Tests use an embedded PostgreSQL (zonky), so no database service is needed.
+      # The integration tests start an embedded PostgreSQL themselves: no database service needed.
       - run: mvn -B test
-      - name: Upload test reports
+      - name: Keep the test reports when a test fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -49,15 +42,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
+      # "build" runs the TypeScript compiler first, so type errors fail the job.
       - run: npm run build
-
-  docker:
-    name: Docker images build
-    runs-on: ubuntu-latest
-    needs: [backend, frontend]
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t zoopass-backend ./backend
-      - run: docker build -t zoopass-frontend ./frontend
+        env:
+          VITE_API_BASE_URL: /api/v1

@@ -28,8 +28,26 @@ class DemoDataMigrationTest {
 
     @Test
     void loadsOnceWithWorkingAccountsAndConsistentOrders() throws IOException {
-        assertThat(count("SELECT count(*) FROM orders WHERE order_code LIKE 'ZPDEMO%'")).isEqualTo(51);
+        assertThat(count("SELECT count(*) FROM orders WHERE order_code LIKE 'ZPDEMO%'")).isEqualTo(56);
         assertThat(count("SELECT count(*) FROM users WHERE email LIKE 'khach%@zoopass.test'")).isEqualTo(30);
+        assertThat(count("SELECT count(*) FROM promotions")).isEqualTo(4);
+
+        // Group bookings that need documents: one per review state, so staff have a queue to demo
+        assertThat(count("""
+                SELECT count(*) FROM orders o JOIN group_bookings g ON g.order_id = o.id
+                WHERE o.status = 'PENDING_VERIFICATION' AND g.verification_status = 'PENDING'""")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM verifications WHERE status = 'PENDING'")).isEqualTo(4);
+        assertThat(count("""
+                SELECT count(*) FROM orders o JOIN group_bookings g ON g.order_id = o.id
+                WHERE o.status = 'REJECTED' AND g.verification_status = 'REJECTED'""")).isEqualTo(1);
+        // Every reviewed document names its reviewer
+        assertThat(count("SELECT count(*) FROM verifications WHERE status <> 'PENDING' AND reviewer_id IS NULL"))
+                .isZero();
+        // Order totals match their lines
+        assertThat(count("""
+                SELECT count(*) FROM orders o
+                WHERE o.order_code LIKE 'ZPDEMO%'
+                  AND o.total_amount <> (SELECT sum(i.line_total) FROM order_items i WHERE i.order_id = o.id)""")).isZero();
         assertThat(count("""
                 SELECT (SELECT count(*) FROM users) + (SELECT count(*) FROM orders) + (SELECT count(*) FROM order_items)
                      + (SELECT count(*) FROM payments) + (SELECT count(*) FROM tickets) + (SELECT count(*) FROM check_ins)
@@ -54,7 +72,8 @@ class DemoDataMigrationTest {
 
         // Running the script again (e.g. by hand with psql) changes nothing
         jdbc.execute(demoScript());
-        assertThat(count("SELECT count(*) FROM orders WHERE order_code LIKE 'ZPDEMO%'")).isEqualTo(51);
+        assertThat(count("SELECT count(*) FROM orders WHERE order_code LIKE 'ZPDEMO%'")).isEqualTo(56);
+        assertThat(count("SELECT count(*) FROM promotions")).isEqualTo(4);
     }
 
     private static String demoScript() throws IOException {

@@ -1,9 +1,16 @@
 # ZooPass – ER diagram
 
-Crow's-foot notation (Mermaid, rendered automatically on GitHub). To export a PNG for the report,
-paste the block into https://mermaid.live and download it as `ER-diagram.png`.
-Audit columns (`created_at`, `updated_at`, `created_by`, `updated_by`) and soft-delete columns
-(`is_active`, `deleted_at`) are omitted from the boxes for readability.
+Crow's-foot notation (Mermaid, rendered automatically on GitHub). All 23 tables and their relationships are shown;
+`ER-diagram.png` is an export of this block (paste it into https://mermaid.live to export it again).
+
+For readability the boxes show the keys and the main business columns only. Left out:
+
+- audit columns (`created_at`, `updated_at`, `created_by`, `updated_by`), which most tables have, and their
+  foreign keys to `users`;
+- soft-delete columns (`is_active`, `deleted_at`);
+- free-text and display columns such as `description`, `image_url`, `note`, `contact_phone`.
+
+The complete list of columns, types and constraints is in `schema.sql` and in section 4.2 of the report.
 
 ```mermaid
 erDiagram
@@ -33,6 +40,10 @@ erDiagram
     combos ||--o{ combo_zones : visits
     zones ||--o{ combo_zones : "visited by"
     zones ||--o{ activities : hosts
+
+    users ||--o{ user_tokens : owns
+    users |o--o{ audit_logs : performs
+    users |o--o{ system_settings : "last updated by"
 
     users {
         bigint id PK
@@ -227,5 +238,34 @@ erDiagram
         bigint user_id PK,FK
         bigint activity_id PK,FK
         date plan_date PK
+    }
+    user_tokens {
+        bigint id PK
+        bigint user_id FK
+        varchar token_hash UK "SHA-256, never the raw token"
+        varchar purpose "EMAIL_VERIFICATION|PASSWORD_RESET|REFRESH"
+        timestamptz expires_at
+        timestamptz used_at "consumed, rotated or revoked"
+    }
+    audit_logs {
+        bigint id PK
+        bigint actor_id FK "NULL for system jobs"
+        varchar actor_email
+        varchar action
+        varchar entity_type
+        bigint entity_id
+        jsonb old_value
+        jsonb new_value
+        varchar ip_address
+        varchar request_id
+        timestamptz created_at
+    }
+    system_settings {
+        varchar setting_key PK
+        varchar setting_value
+        varchar value_type "STRING|INTEGER|DECIMAL|BOOLEAN|TIME"
+        varchar description
+        boolean is_public
+        bigint updated_by FK
     }
 ```

@@ -2,8 +2,12 @@
 -- ZooPass demo data. NOT part of the normal migrations: Flyway only runs this file when the
 -- demo location is enabled, e.g. on Render / docker compose:
 --   SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/demo
--- It is a repeatable migration (R__): it runs after the versioned ones, and the guard below makes it
--- do nothing when the demo orders already exist. database/seed-data.sql loads the same file with psql.
+-- It is a repeatable migration (R__): it runs after the versioned ones, and again whenever this file changes.
+-- Each of its three parts has its own guard, so running it again adds only what is missing:
+--   1. accounts, visit information, 45 individual and 6 group orders (guard: orders ZPDEMO...);
+--   2. promotions (guard: each code);
+--   3. 5 group bookings with proof documents, one per review state (guard: orders ZPDEMOV...).
+-- database/seed-data.sql loads the same file with psql.
 --
 -- Demo accounts (all email-verified; the passwords are public, change them on a real site):
 --   admin@zoopass.test / Admin123!      manager@zoopass.test / Manager123!
@@ -296,3 +300,150 @@ BEGIN
     RAISE NOTICE 'Demo data loaded';
 END
 $seed$;
+
+-- =====================================================================
+-- Promotions. Each code is added only if it does not exist yet, so this part also reaches databases that
+-- already had the demo data above (Flyway re-runs this repeatable migration whenever the file changes).
+-- =====================================================================
+INSERT INTO promotions (code, description, discount_type, discount_value, max_discount, min_order_amount,
+                        max_uses, used_count, valid_from, valid_to, is_active, created_by)
+SELECT v.code, v.description, v.discount_type, v.discount_value, v.max_discount, v.min_order_amount,
+       v.max_uses, 0, v.valid_from, v.valid_to, v.is_active,
+       (SELECT id FROM users WHERE lower(email) = 'manager@zoopass.test')
+FROM (VALUES
+    ('ZOOHELLO',   'Giảm 10% cho đơn đầu tiên (tối đa 50.000đ)', 'PERCENT', 10,    50000::numeric, 100000::numeric,
+     NULL::int, now() - interval '200 days', now() + interval '200 days', TRUE),
+    ('HE2026',     'Hè rực rỡ - giảm 15% (tối đa 80.000đ)',      'PERCENT', 15,    80000,          200000,
+     500,       now() - interval '150 days', now() + interval '60 days',  TRUE),
+    ('GIADINH50K', 'Giảm 50.000đ cho đơn gia đình từ 300.000đ',  'FIXED',   50000, NULL,           300000,
+     100,       now() - interval '120 days', now() + interval '30 days',  TRUE),
+    ('TET2026',    'Tết 2026 - giảm 20% (đã hết hạn)',           'PERCENT', 20,    100000,         0,
+     NULL,      now() - interval '330 days', now() - interval '300 days', FALSE)
+) AS v(code, description, discount_type, discount_value, max_discount, min_order_amount, max_uses,
+       valid_from, valid_to, is_active)
+WHERE NOT EXISTS (SELECT 1 FROM promotions p WHERE p.code = v.code);
+
+-- =====================================================================
+-- Group bookings that need proof documents (social welfare, revolutionary merit), one per state of the
+-- review flow, so the staff review queue has work to show. Own guard (order codes ZPDEMOV...), for the same
+-- reason as above. The files are not on disk: downloading one of these documents returns 404.
+-- =====================================================================
+DO $verified$
+DECLARE
+    v_staff    BIGINT := (SELECT id FROM users WHERE lower(email) = 'staff@zoopass.test');
+    p_adult    NUMERIC := (SELECT price FROM ticket_types WHERE code = 'GATE_ADULT');
+    p_guide    NUMERIC := (SELECT price FROM ticket_types WHERE code = 'GUIDE_VI');
+    t_adult    BIGINT  := (SELECT id FROM ticket_types WHERE code = 'GATE_ADULT');
+    t_guide    BIGINT  := (SELECT id FROM ticket_types WHERE code = 'GUIDE_VI');
+    v_today    DATE := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+    g          RECORD;
+    v_user     BIGINT;
+    v_policy   RECORD;
+    v_order    BIGINT;
+    v_booking  BIGINT;
+    v_created  TIMESTAMPTZ;
+    v_reviewed TIMESTAMPTZ;
+    v_visitors INT;
+    v_staff_n  INT;
+    v_subtotal NUMERIC;
+    v_discount NUMERIC;
+    v_total    NUMERIC;
+    v_deposit  NUMERIC;
+BEGIN
+    IF v_staff IS NULL THEN
+        RAISE NOTICE 'Demo accounts missing - group bookings with documents skipped';
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM orders WHERE order_code LIKE 'ZPDEMOV%') THEN
+        RETURN;
+    END IF;
+
+    FOR g IN SELECT * FROM (VALUES
+        -- n, category, organisation, beneficiaries, support staff, order status, review result, visit in days
+        (1, 'SOCIAL_WELFARE',      'Mái ấm Thiên Ân',                    18, 4, 'PENDING_VERIFICATION', 'PENDING',  10),
+        (2, 'REVOLUTIONARY_MERIT', 'Hội Cựu chiến binh phường Bến Nghé', 12, 2, 'PENDING_VERIFICATION', 'PENDING',  14),
+        (3, 'SOCIAL_WELFARE',      'Lớp học tình thương Hy Vọng',        25, 5, 'APPROVED',             'APPROVED',  7),
+        (4, 'REVOLUTIONARY_MERIT', 'Trung tâm Nuôi dưỡng người có công', 15, 3, 'CONFIRMED',            'APPROVED',  5),
+        (5, 'SOCIAL_WELFARE',      'Trường Khuyết tật Ánh Dương',        20, 4, 'REJECTED',             'REJECTED', 12)
+    ) AS t(n, category, org, beneficiaries, staff_n, status, review, visit_in)
+    LOOP
+        SELECT id INTO v_user FROM users WHERE lower(email) = format('khach%s@zoopass.test', lpad((10 + g.n)::text, 2, '0'));
+        SELECT * INTO v_policy FROM group_policies WHERE group_category = g.category;
+        v_created  := now() - make_interval(days => 6 - g.n);
+        v_reviewed := v_created + interval '20 hours';
+        v_staff_n  := g.staff_n;
+        v_visitors := g.beneficiaries + v_staff_n;
+        -- Same rule as GroupPolicyPricing: beneficiaries and support staff get their own gate discount.
+        v_subtotal := v_visitors * p_adult + p_guide;
+        v_discount := round(g.beneficiaries * p_adult * v_policy.beneficiary_discount_percent / 100
+                            + v_staff_n * p_adult * v_policy.staff_discount_percent / 100);
+        v_total    := v_subtotal - v_discount;
+        v_deposit  := round(v_total * v_policy.deposit_percent / 100);
+
+        INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, discount_amount,
+                            total_amount, paid_amount, contact_email, contact_phone, policy_accepted_at,
+                            created_at, created_by)
+        SELECT 'ZPDEMOV' || lpad(g.n::text, 3, '0'), v_user, 'GROUP', g.status, v_today + g.visit_in,
+               v_subtotal, v_discount, v_total, CASE WHEN g.status = 'CONFIRMED' THEN v_deposit ELSE 0 END,
+               u.email, u.phone, v_created, v_created, v_user
+        FROM users u WHERE u.id = v_user
+        RETURNING id INTO v_order;
+
+        INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+        VALUES (v_order, t_adult, 'BENEFICIARY', g.beneficiaries, p_adult, v_policy.beneficiary_discount_percent,
+                g.beneficiaries * p_adult * (100 - v_policy.beneficiary_discount_percent) / 100),
+               (v_order, t_adult, 'SUPPORT_STAFF', v_staff_n, p_adult, v_policy.staff_discount_percent,
+                v_staff_n * p_adult * (100 - v_policy.staff_discount_percent) / 100),
+               (v_order, t_guide, 'GENERAL', 1, p_guide, 0, p_guide);
+
+        INSERT INTO group_bookings (order_id, group_policy_id, organization_name, organization_address, contact_name,
+                                    contact_phone, total_visitors, guide_count, guide_language, deposit_amount,
+                                    verification_status, reviewed_by, reviewed_at, reject_reason, created_at, created_by)
+        VALUES (v_order, v_policy.id, g.org, 'TP. Hồ Chí Minh', 'Người phụ trách đoàn ' || g.n,
+                '0913000' || lpad(g.n::text, 3, '0'), v_visitors, 1, 'VI', v_deposit, g.review,
+                CASE WHEN g.review <> 'PENDING' THEN v_staff END,
+                CASE WHEN g.review <> 'PENDING' THEN v_reviewed END,
+                CASE WHEN g.review = 'REJECTED'
+                     THEN 'Danh sách đối tượng chưa có xác nhận của cơ quan có thẩm quyền' END,
+                v_created, v_user)
+        RETURNING id INTO v_booking;
+
+        -- Two documents per booking: the letter (PDF) and the list of beneficiaries (photo).
+        INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url,
+                                   original_file_name, mime_type, file_size_bytes, status, reviewer_id,
+                                   reviewer_note, reviewed_at, created_at, updated_at)
+        VALUES
+            (v_user, v_booking, v_order,
+             CASE WHEN g.category = 'REVOLUTIONARY_MERIT' THEN 'MERIT_CERTIFICATE' ELSE 'CONFIRMATION_LETTER' END,
+             'verifications/demo-v' || g.n || '-1.pdf',
+             CASE WHEN g.category = 'REVOLUTIONARY_MERIT' THEN 'Giay-chung-nhan-nguoi-co-cong.pdf'
+                  ELSE 'Giay-xac-nhan-bao-tro-xa-hoi.pdf' END,
+             'application/pdf', 284311,
+             CASE WHEN g.review = 'PENDING' THEN 'PENDING' ELSE 'APPROVED' END,
+             CASE WHEN g.review <> 'PENDING' THEN v_staff END,
+             CASE WHEN g.review <> 'PENDING' THEN 'Giấy tờ hợp lệ' END,
+             CASE WHEN g.review <> 'PENDING' THEN v_reviewed END, v_created, v_created),
+            (v_user, v_booking, v_order, 'BENEFICIARY_LIST',
+             'verifications/demo-v' || g.n || '-2.jpg', 'Danh-sach-doan.jpg', 'image/jpeg', 1048576,
+             g.review,
+             CASE WHEN g.review <> 'PENDING' THEN v_staff END,
+             CASE g.review WHEN 'APPROVED' THEN 'Danh sách khớp số người đăng ký'
+                           WHEN 'REJECTED' THEN 'Danh sách chưa có dấu xác nhận của cơ quan quản lý' END,
+             CASE WHEN g.review <> 'PENDING' THEN v_reviewed END, v_created, v_created);
+
+        IF g.status = 'CONFIRMED' THEN
+            INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, gateway_txn_no, paid_at, created_at)
+            VALUES (v_order, v_deposit, 'VNPAY', 'DEPOSIT', 'SUCCESS', 'ZPDEMOV' || lpad(g.n::text, 3, '0') || '-DEP',
+                    (15100000 + g.n)::text, v_reviewed + interval '2 hours', v_reviewed + interval '119 minutes');
+            INSERT INTO tickets (order_id, qr_token, holder_name, total_entries, used_entries, status,
+                                 valid_from, expires_at, issued_at, created_at)
+            VALUES (v_order, md5('zoopass-demo-verified-' || g.n), 'Người phụ trách đoàn ' || g.n, v_visitors, 0,
+                    'ACTIVE', v_today + g.visit_in,
+                    (v_today + g.visit_in + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',
+                    v_reviewed + interval '2 hours', v_reviewed + interval '2 hours');
+        END IF;
+    END LOOP;
+
+    RAISE NOTICE 'Demo group bookings with documents loaded';
+END
+$verified$;

@@ -107,7 +107,7 @@ separate from request/response DTOs (records).
 - Status codes:
 
   | Code | When |
-    |---|---|
+  |---|---|
   | 200 / 201 / 204 | Success |
   | 400 | Validation error |
   | 401 / 403 | Not authenticated / not allowed |
