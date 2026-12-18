@@ -35,7 +35,11 @@ export function LoginPage() {
   const location = useLocation();
 
   const [showPassword, setShowPassword] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(() =>
+    new URLSearchParams(location.search).has('locked')
+      ? 'Tài khoản của bạn đã bị quản trị viên khóa nên phiên đăng nhập đã kết thúc. Vui lòng liên hệ quản trị viên.'
+      : null
+  );
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [isResending, setIsResending] = useState(false);

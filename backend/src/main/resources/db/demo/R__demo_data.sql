@@ -447,3 +447,192 @@ BEGIN
     RAISE NOTICE 'Demo group bookings with documents loaded';
 END
 $verified$;
+
+-- =====================================================================
+-- Work waiting for each role, so every role has something to do right after logging in:
+--   Staff    : 2 group bookings with documents to review (ZPTASK01, ZPTASK02), a ticket valid today to check in
+--              (type the code DEMO-VE-HOM-NAY at the gate), a group visiting today that still owes cash (ZPTASK04).
+--   Customer : customer@zoopass.test owns ZPTASK01 (waiting for review), ZPTASK05 (rejected: upload a new
+--              document and send it again), ZPTASK06 (approved: pay the deposit) and the ticket of ZPTASK03.
+--   Admin    : khach30@zoopass.test is locked (try unlocking it).
+-- The proof files (demo/...) are copied into the upload folder by DemoProofFiles when the backend starts.
+-- Separate guard, so databases that already have the first block still get this one.
+-- =====================================================================
+DO $tasks$
+DECLARE
+    v_staff    BIGINT := (SELECT id FROM users WHERE lower(email) = 'staff@zoopass.test');
+    v_customer BIGINT := (SELECT id FROM users WHERE lower(email) = 'customer@zoopass.test');
+    v_k05      BIGINT := (SELECT id FROM users WHERE lower(email) = 'khach05@zoopass.test');
+    v_k08      BIGINT := (SELECT id FROM users WHERE lower(email) = 'khach08@zoopass.test');
+    t_adult    BIGINT := (SELECT id FROM ticket_types WHERE code = 'GATE_ADULT');
+    t_guide    BIGINT := (SELECT id FROM ticket_types WHERE code = 'GUIDE_VI');
+    p_adult    NUMERIC := (SELECT price FROM ticket_types WHERE code = 'GATE_ADULT');
+    p_guide    NUMERIC := (SELECT price FROM ticket_types WHERE code = 'GUIDE_VI');
+    pol_sw     BIGINT := (SELECT id FROM group_policies WHERE group_category = 'SOCIAL_WELFARE');
+    pol_rm     BIGINT := (SELECT id FROM group_policies WHERE group_category = 'REVOLUTIONARY_MERIT');
+    pol_std    BIGINT := (SELECT id FROM group_policies WHERE group_category = 'STANDARD');
+    v_today    DATE := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+    v_order    BIGINT;
+    v_booking  BIGINT;
+    v_total    NUMERIC;
+    v_deposit  NUMERIC;
+BEGIN
+    IF v_customer IS NULL OR v_staff IS NULL THEN
+        RAISE NOTICE 'Demo accounts missing - skipping the demo tasks';
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM orders WHERE order_code LIKE 'ZPTASK%') THEN
+        RAISE NOTICE 'Demo tasks already loaded - nothing to do';
+        RETURN;
+    END IF;
+
+    -- A social-welfare group: 15 beneficiaries free, 3 support staff at 50% -> 90 000 d, deposit 30%.
+    -- Used three times below with a different review state.
+    v_total := 3 * p_adult * 0.5;
+    v_deposit := round(v_total * 0.30);
+
+    -- ZPTASK01 (customer@): waiting for review, 2 documents -> Staff review queue
+    INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, discount_amount, total_amount,
+                        contact_email, contact_phone, policy_accepted_at, created_at, created_by)
+    VALUES ('ZPTASK01', v_customer, 'GROUP', 'PENDING_VERIFICATION', v_today + 7, 18 * p_adult, 18 * p_adult - v_total,
+            v_total, 'customer@zoopass.test', '0901000004', now() - interval '2 hours', now() - interval '2 hours', v_customer)
+    RETURNING id INTO v_order;
+    INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+    VALUES (v_order, t_adult, 'BENEFICIARY', 15, p_adult, 100, 0),
+           (v_order, t_adult, 'SUPPORT_STAFF', 3, p_adult, 50, v_total);
+    INSERT INTO group_bookings (order_id, group_policy_id, organization_name, organization_address, contact_name,
+                                contact_phone, total_visitors, deposit_amount, verification_status, created_at, created_by)
+    VALUES (v_order, pol_sw, 'Mái ấm Hoa Hồng', '12 Lê Duẩn, Quận 1', 'Cô Mai', '0901000004', 18, v_deposit, 'PENDING',
+            now() - interval '2 hours', v_customer)
+    RETURNING id INTO v_booking;
+    INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url, original_file_name,
+                               mime_type, file_size_bytes, status, created_at)
+    VALUES (v_customer, v_booking, v_order, 'CONFIRMATION_LETTER', 'demo/zptask01-letter.png',
+            'giay-xac-nhan-mai-am.png', 'image/png', 65766, 'PENDING', now() - interval '110 minutes'),
+           (v_customer, v_booking, v_order, 'BENEFICIARY_LIST', 'demo/zptask01-list.png',
+            'danh-sach-doi-tuong.png', 'image/png', 89099, 'PENDING', now() - interval '105 minutes');
+
+    -- ZPTASK02 (khach05): revolutionary-merit group, free, waiting for review
+    INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, discount_amount, total_amount,
+                        contact_email, contact_phone, policy_accepted_at, created_at, created_by)
+    VALUES ('ZPTASK02', v_k05, 'GROUP', 'PENDING_VERIFICATION', v_today + 10, 12 * p_adult, 12 * p_adult, 0,
+            'khach05@zoopass.test', '0912345605', now() - interval '1 hour', now() - interval '1 hour', v_k05)
+    RETURNING id INTO v_order;
+    INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+    VALUES (v_order, t_adult, 'BENEFICIARY', 12, p_adult, 100, 0);
+    INSERT INTO group_bookings (order_id, group_policy_id, organization_name, contact_name, contact_phone,
+                                total_visitors, deposit_amount, verification_status, created_at, created_by)
+    VALUES (v_order, pol_rm, 'Hội Cựu chiến binh Phường 1', 'Chú Hùng', '0912345605', 12, 0, 'PENDING',
+            now() - interval '1 hour', v_k05)
+    RETURNING id INTO v_booking;
+    INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url, original_file_name,
+                               mime_type, file_size_bytes, status, created_at)
+    VALUES (v_k05, v_booking, v_order, 'MERIT_CERTIFICATE', 'demo/zptask02-letter.png',
+            'giay-chung-nhan.png', 'image/png', 65766, 'PENDING', now() - interval '55 minutes');
+
+    -- ZPTASK03 (customer@): paid ticket valid today, 4 entries left -> Staff gate check-in with DEMO-VE-HOM-NAY
+    INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, total_amount, paid_amount,
+                        contact_email, contact_phone, policy_accepted_at, payment_deadline, created_at, created_by)
+    VALUES ('ZPTASK03', v_customer, 'INDIVIDUAL', 'PAID', v_today, 4 * p_adult, 4 * p_adult, 4 * p_adult,
+            'customer@zoopass.test', '0901000004', now() - interval '1 day', now() - interval '1 day' + interval '15 minutes',
+            now() - interval '1 day', v_customer)
+    RETURNING id INTO v_order;
+    INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, line_total)
+    VALUES (v_order, t_adult, 'GENERAL', 4, p_adult, 4 * p_adult);
+    INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, gateway_txn_no, paid_at, created_at)
+    VALUES (v_order, 4 * p_adult, 'VNPAY', 'FULL', 'SUCCESS', 'ZPTASK03-PAY', '16000003',
+            now() - interval '1 day' + interval '2 minutes', now() - interval '1 day' + interval '1 minute');
+    INSERT INTO tickets (order_id, qr_token, holder_name, total_entries, used_entries, status, valid_from, expires_at,
+                         issued_at, created_at)
+    VALUES (v_order, 'DEMO-VE-HOM-NAY', 'Khách hàng', 4, 0, 'ACTIVE', v_today, now() + interval '29 days',
+            now() - interval '1 day' + interval '2 minutes', now() - interval '1 day' + interval '2 minutes');
+
+    -- ZPTASK04 (khach08): group visiting today, deposit paid, the rest to collect in cash -> Staff "Thu tiền"
+    v_total := 25 * p_adult * 0.90 + p_guide;
+    v_deposit := round(v_total * 0.30);
+    INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, discount_amount, total_amount,
+                        paid_amount, contact_email, contact_phone, policy_accepted_at, created_at, created_by)
+    VALUES ('ZPTASK04', v_k08, 'GROUP', 'CONFIRMED', v_today, 25 * p_adult + p_guide, 25 * p_adult * 0.10, v_total,
+            v_deposit, 'khach08@zoopass.test', '0912345608', now() - interval '5 days', now() - interval '5 days', v_k08)
+    RETURNING id INTO v_order;
+    INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+    VALUES (v_order, t_adult, 'ADULT', 25, p_adult, 10, 25 * p_adult * 0.90),
+           (v_order, t_guide, 'GENERAL', 1, p_guide, 0, p_guide);
+    INSERT INTO group_bookings (order_id, group_policy_id, organization_name, contact_name, contact_phone,
+                                total_visitors, guide_count, guide_language, deposit_amount, verification_status,
+                                created_at, created_by)
+    VALUES (v_order, pol_std, 'Trường THCS Nguyễn Du', 'Thầy Tuấn', '0912345608', 25, 1, 'VI', v_deposit,
+            'NOT_REQUIRED', now() - interval '5 days', v_k08);
+    INSERT INTO payments (order_id, amount, method, purpose, status, transaction_ref, gateway_txn_no, paid_at, created_at)
+    VALUES (v_order, v_deposit, 'VNPAY', 'DEPOSIT', 'SUCCESS', 'ZPTASK04-DEP', '16000004',
+            now() - interval '5 days' + interval '1 hour', now() - interval '5 days' + interval '59 minutes');
+    INSERT INTO tickets (order_id, qr_token, holder_name, total_entries, used_entries, status, valid_from, expires_at,
+                         issued_at, created_at)
+    VALUES (v_order, md5('zoopass-demo-task-04'), 'Thầy Tuấn', 25, 0, 'ACTIVE', v_today, now() + interval '25 days',
+            now() - interval '5 days' + interval '1 hour', now() - interval '5 days' + interval '1 hour');
+
+    -- The social-welfare group again, for customer@: rejected (ZPTASK05) and approved (ZPTASK06)
+    v_total := 3 * p_adult * 0.5;
+    v_deposit := round(v_total * 0.30);
+
+    INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, discount_amount, total_amount,
+                        contact_email, contact_phone, policy_accepted_at, created_at, created_by)
+    VALUES ('ZPTASK05', v_customer, 'GROUP', 'REJECTED', v_today + 12, 18 * p_adult, 18 * p_adult - v_total, v_total,
+            'customer@zoopass.test', '0901000004', now() - interval '3 days', now() - interval '3 days', v_customer)
+    RETURNING id INTO v_order;
+    INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+    VALUES (v_order, t_adult, 'BENEFICIARY', 15, p_adult, 100, 0),
+           (v_order, t_adult, 'SUPPORT_STAFF', 3, p_adult, 50, v_total);
+    INSERT INTO group_bookings (order_id, group_policy_id, organization_name, contact_name, contact_phone,
+                                total_visitors, deposit_amount, verification_status, reviewed_by, reviewed_at,
+                                reject_reason, created_at, created_by)
+    VALUES (v_order, pol_sw, 'Lớp học tình thương Ánh Sáng', 'Cô Hạnh', '0901000004', 18, v_deposit, 'REJECTED',
+            v_staff, now() - interval '2 days', 'Danh sách đối tượng chưa có xác nhận của địa phương',
+            now() - interval '3 days', v_customer)
+    RETURNING id INTO v_booking;
+    INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url, original_file_name,
+                               mime_type, file_size_bytes, status, reviewer_id, reviewer_note, reviewed_at, created_at)
+    VALUES (v_customer, v_booking, v_order, 'BENEFICIARY_LIST', 'demo/zptask05-list.png',
+            'danh-sach.png', 'image/png', 89099, 'REJECTED', v_staff,
+            'Danh sách đối tượng chưa có xác nhận của địa phương', now() - interval '2 days', now() - interval '3 days');
+
+    INSERT INTO orders (order_code, user_id, order_type, status, visit_date, subtotal, discount_amount, total_amount,
+                        contact_email, contact_phone, policy_accepted_at, created_at, created_by)
+    VALUES ('ZPTASK06', v_customer, 'GROUP', 'APPROVED', v_today + 14, 18 * p_adult, 18 * p_adult - v_total, v_total,
+            'customer@zoopass.test', '0901000004', now() - interval '4 days', now() - interval '4 days', v_customer)
+    RETURNING id INTO v_order;
+    INSERT INTO order_items (order_id, ticket_type_id, visitor_group, quantity, unit_price, discount_percent, line_total)
+    VALUES (v_order, t_adult, 'BENEFICIARY', 15, p_adult, 100, 0),
+           (v_order, t_adult, 'SUPPORT_STAFF', 3, p_adult, 50, v_total);
+    INSERT INTO group_bookings (order_id, group_policy_id, organization_name, contact_name, contact_phone,
+                                total_visitors, deposit_amount, verification_status, reviewed_by, reviewed_at,
+                                created_at, created_by)
+    VALUES (v_order, pol_sw, 'Trường khuyết tật Thiên Ân', 'Thầy Phúc', '0901000004', 18, v_deposit, 'APPROVED',
+            v_staff, now() - interval '1 day', now() - interval '4 days', v_customer)
+    RETURNING id INTO v_booking;
+    INSERT INTO verifications (uploaded_by, group_booking_id, order_id, document_type, file_url, original_file_name,
+                               mime_type, file_size_bytes, status, reviewer_id, reviewed_at, created_at)
+    VALUES (v_customer, v_booking, v_order, 'CONFIRMATION_LETTER', 'demo/zptask06-letter.png',
+            'giay-xac-nhan.png', 'image/png', 65766, 'APPROVED', v_staff, now() - interval '1 day', now() - interval '4 days');
+
+    -- Admin: one locked account to unlock
+    UPDATE users SET is_active = FALSE, deleted_at = now() - interval '1 day' WHERE lower(email) = 'khach30@zoopass.test';
+
+    RAISE NOTICE 'Demo tasks loaded';
+END
+$tasks$;
+
+-- The ZPDEMOV documents above point at files that were never uploaded (opening one answered 404). Point them
+-- at the sample images that DemoProofFiles copies into the upload folder, so staff can open every document.
+UPDATE verifications
+SET file_url           = 'demo/' || regexp_replace(file_url, '^verifications/(demo-v[0-9]+)-1\.pdf$', '\1-letter.png'),
+    original_file_name = 'giay-xac-nhan.png',
+    mime_type          = 'image/png',
+    file_size_bytes    = 65766
+WHERE file_url ~ '^verifications/demo-v[0-9]+-1\.pdf$';
+UPDATE verifications
+SET file_url           = 'demo/' || regexp_replace(file_url, '^verifications/(demo-v[0-9]+)-2\.jpg$', '\1-list.png'),
+    original_file_name = 'danh-sach-doan.png',
+    mime_type          = 'image/png',
+    file_size_bytes    = 89099
+WHERE file_url ~ '^verifications/demo-v[0-9]+-2\.jpg$';

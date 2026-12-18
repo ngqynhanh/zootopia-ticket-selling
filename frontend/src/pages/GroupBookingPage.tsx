@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { z } from 'zod';
 import { catalogApi } from '../api/catalogApi';
-import { getApiError } from '../api/client';
+import { getApiError, getApiErrorMessage } from '../api/client';
 import { orderApi } from '../api/orderApi';
 import { useAuth } from '../context/AuthContext';
 import type { TicketType } from '../types/catalog';
@@ -441,9 +441,8 @@ export function GroupBookingPage() {
         }
       }
     } catch (err) {
-      const apiErr = getApiError(err);
       setSubmitError(
-        apiErr?.message || 'Không thể gửi yêu cầu đặt vé đoàn lúc này. Vui lòng kiểm tra lại thông tin.'
+        getApiErrorMessage(err, 'Không thể gửi yêu cầu đặt vé đoàn lúc này. Vui lòng kiểm tra lại thông tin.')
       );
     }
   };

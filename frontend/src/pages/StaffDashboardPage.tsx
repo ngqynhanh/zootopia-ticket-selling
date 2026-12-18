@@ -280,7 +280,7 @@ export function StaffDashboardPage() {
     if (e) e.preventDefault();
     const code = qrCodeInput.trim();
     if (!code) {
-      setCheckInError('Vui lòng nhập hoặc quét mã QR (ZOOPASS:<token> hoặc mã token).');
+      setCheckInError('Vui lòng quét mã QR (ZOOPASS:<token>) hoặc nhập mã đơn (vd ZP2612...).');
       return;
     }
 
@@ -684,7 +684,7 @@ export function StaffDashboardPage() {
             <div>
               <h2 className="text-lg font-bold text-gray-900">Soát vé điện tử tại cổng</h2>
               <p className="text-xs text-gray-600 mt-1">
-                Chọn cổng làm việc, nhập hoặc quét mã <code>ZOOPASS:&lt;token&gt;</code>, tra cứu
+                Chọn cổng làm việc, quét mã <code>ZOOPASS:&lt;token&gt;</code> hoặc nhập mã đơn, tra cứu
                 lượt còn lại rồi xác nhận cho 1–4 khách qua cổng.
               </p>
             </div>
@@ -724,7 +724,7 @@ export function StaffDashboardPage() {
                   autoComplete="off"
                   value={qrCodeInput}
                   onChange={(e) => setQrCodeInput(e.target.value)}
-                  placeholder="ZOOPASS:... hoặc dán mã token"
+                  placeholder="Quét QR (ZOOPASS:...) hoặc nhập mã đơn ZP..."
                   className="flex-1 px-3.5 py-2.5 rounded-lg border border-gray-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-green-200 focus:border-zoo-green"
                 />
                 <button

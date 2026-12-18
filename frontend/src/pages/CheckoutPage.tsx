@@ -16,7 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { z } from 'zod';
-import { getApiError } from '../api/client';
+import { getApiError, getApiErrorMessage } from '../api/client';
 import { orderApi } from '../api/orderApi';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -108,10 +108,8 @@ export function CheckoutPage() {
       setCreatedOrder(order);
       clearCart();
     } catch (err) {
-      const apiErr = getApiError(err);
       setServerError(
-        apiErr?.message ||
-          'Không thể tạo đơn đặt vé lúc này. Vui lòng kiểm tra thông tin và thử lại.'
+        getApiErrorMessage(err, 'Không thể tạo đơn đặt vé lúc này. Vui lòng kiểm tra thông tin và thử lại.')
       );
     }
   };

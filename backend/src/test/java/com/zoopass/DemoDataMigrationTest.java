@@ -2,15 +2,25 @@ package com.zoopass;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zoopass.security.JwtService;
 import com.zoopass.support.IntegrationTest;
+import com.zoopass.user.UserRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * The demo data (db/demo/R__demo_data.sql) loads on top of the real migrations when its location is
@@ -25,6 +35,12 @@ class DemoDataMigrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private JwtService jwtService;
 
     @Test
     void loadsOnceWithWorkingAccountsAndConsistentOrders() throws IOException {
@@ -35,11 +51,11 @@ class DemoDataMigrationTest {
         // Group bookings that need documents: one per review state, so staff have a queue to demo
         assertThat(count("""
                 SELECT count(*) FROM orders o JOIN group_bookings g ON g.order_id = o.id
-                WHERE o.status = 'PENDING_VERIFICATION' AND g.verification_status = 'PENDING'""")).isEqualTo(2);
-        assertThat(count("SELECT count(*) FROM verifications WHERE status = 'PENDING'")).isEqualTo(4);
+                WHERE o.status = 'PENDING_VERIFICATION' AND g.verification_status = 'PENDING'""")).isEqualTo(4);
+        assertThat(count("SELECT count(*) FROM verifications WHERE status = 'PENDING'")).isEqualTo(7);
         assertThat(count("""
                 SELECT count(*) FROM orders o JOIN group_bookings g ON g.order_id = o.id
-                WHERE o.status = 'REJECTED' AND g.verification_status = 'REJECTED'""")).isEqualTo(1);
+                WHERE o.status = 'REJECTED' AND g.verification_status = 'REJECTED'""")).isEqualTo(2);
         // Every reviewed document names its reviewer
         assertThat(count("SELECT count(*) FROM verifications WHERE status <> 'PENDING' AND reviewer_id IS NULL"))
                 .isZero();
@@ -74,6 +90,52 @@ class DemoDataMigrationTest {
         jdbc.execute(demoScript());
         assertThat(count("SELECT count(*) FROM orders WHERE order_code LIKE 'ZPDEMO%'")).isEqualTo(56);
         assertThat(count("SELECT count(*) FROM promotions")).isEqualTo(4);
+    }
+
+    @Test
+    void everyRoleHasWorkWaiting() throws Exception {
+        String staff = bearer("staff@zoopass.test");
+        String customer = bearer("customer@zoopass.test");
+
+        // Staff: seven documents to review (ZPDEMOV001-002 and ZPTASK01-02), and every file opens (DemoProofFiles)
+        String queue = mockMvc.perform(get("/api/v1/verifications").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(7))
+                .andReturn().getResponse().getContentAsString();
+        java.util.List<Number> docIds = com.jayway.jsonpath.JsonPath.read(queue, "$.content[*].document.id");
+        assertThat(docIds).isNotEmpty();
+        for (Number docId : docIds) {
+            mockMvc.perform(get("/api/v1/verifications/" + docId + "/file").header(HttpHeaders.AUTHORIZATION, staff))
+                    .andExpect(status().isOk());
+        }
+        assertThat(count("SELECT count(*) FROM verifications WHERE file_url NOT LIKE 'demo/%'")).isZero();
+
+        // Staff: the ticket valid today can be checked in with the documented code
+        mockMvc.perform(post("/api/v1/check-ins/lookup").header(HttpHeaders.AUTHORIZATION, staff)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"DEMO-VE-HOM-NAY\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEnter").value(true))
+                .andExpect(jsonPath("$.remainingEntries").value(4));
+
+        // Staff: the group visiting today still owes cash, and collecting it works
+        long group = count("SELECT id FROM orders WHERE order_code = 'ZPTASK04'");
+        mockMvc.perform(post("/api/v1/orders/" + group + "/pay").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"));
+
+        // Customer: one booking waiting, one rejected with a reason, one approved waiting for the deposit
+        mockMvc.perform(get("/api/v1/orders/me").param("size", "50").header(HttpHeaders.AUTHORIZATION, customer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.orderCode == 'ZPTASK01')].status").value("PENDING_VERIFICATION"))
+                .andExpect(jsonPath("$.content[?(@.orderCode == 'ZPTASK05')].group.rejectReason").isNotEmpty())
+                .andExpect(jsonPath("$.content[?(@.orderCode == 'ZPTASK06')].status").value("APPROVED"));
+
+        // Admin: one locked account
+        assertThat(count("SELECT count(*) FROM users WHERE email = 'khach30@zoopass.test' AND NOT is_active")).isEqualTo(1);
+    }
+
+    private String bearer(String email) {
+        return "Bearer " + jwtService.issueAccessToken(userRepository.findByEmailIgnoreCase(email).orElseThrow());
     }
 
     private static String demoScript() throws IOException {

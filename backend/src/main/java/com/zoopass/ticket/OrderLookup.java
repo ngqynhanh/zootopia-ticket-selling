@@ -1,5 +1,6 @@
 package com.zoopass.ticket;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -21,9 +22,10 @@ public class OrderLookup {
      * @param visitDate    planned visit date
      * @param contactEmail where the e-ticket is sent
      * @param holderName   name printed on the ticket (the account's full name)
+     * @param balanceDue   total minus what has been paid (a confirmed group still owes its cash balance)
      */
     public record OrderInfo(Long orderId, String orderCode, Long ownerId, String status, LocalDate visitDate,
-                            String contactEmail, String holderName) {
+                            String contactEmail, String holderName, BigDecimal balanceDue) {
     }
 
     private final JdbcTemplate jdbc;
@@ -67,12 +69,13 @@ public class OrderLookup {
 
     private Optional<OrderInfo> query(Long orderId, String lockClause) {
         return jdbc.query("""
-                        SELECT o.id, o.order_code, o.user_id, o.status, o.visit_date, o.contact_email, u.full_name
+                        SELECT o.id, o.order_code, o.user_id, o.status, o.visit_date, o.contact_email, u.full_name,
+                               o.total_amount - o.paid_amount
                         FROM orders o
                         JOIN users u ON u.id = o.user_id
                         WHERE o.id = ?""" + lockClause,
                 (rs, row) -> new OrderInfo(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getString(4),
-                        rs.getObject(5, LocalDate.class), rs.getString(6), rs.getString(7)),
+                        rs.getObject(5, LocalDate.class), rs.getString(6), rs.getString(7), rs.getBigDecimal(8)),
                 orderId).stream().findFirst();
     }
 }
