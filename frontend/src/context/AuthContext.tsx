@@ -34,6 +34,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Tự khôi phục phiên từ HttpOnly cookie khi tải lại trang (silent login)
   useEffect(() => {
     tokenStore.setUnauthorizedHandler(clearSession);
+    tokenStore.setAccountDisabledHandler(() => {
+      clearSession();
+      // Tải lại hẳn trang đăng nhập: xoá mọi state của phiên cũ và hiện lý do bị đăng xuất
+      window.location.replace('/login?locked=1');
+    });
 
     let isMounted = true;
 

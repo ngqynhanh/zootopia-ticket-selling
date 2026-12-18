@@ -162,8 +162,13 @@ class UserManagementTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
 
+        // The token issued before the lock is refused at once, with the reason (the app logs the user out)
         mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, customerBearer))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
+        // Public pages still work for them, as for any visitor
+        mockMvc.perform(get("/api/v1/ticket-types").header(HttpHeaders.AUTHORIZATION, customerBearer))
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + customer.getEmail() + "\",\"password\":\"" + TestUsers.PASSWORD + "\"}"))
                 .andExpect(status().isForbidden())

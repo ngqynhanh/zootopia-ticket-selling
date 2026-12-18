@@ -171,7 +171,51 @@ class CheckInApiTest {
         scan(qr, 1, "GATE_Z", staffBearer).andExpect(status().isBadRequest());
         scan("ZOOPASS:not-a-real-token", 1, "NBK_MAIN", staffBearer)
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Mã QR không phải vé ZooPass"));
+                .andExpect(jsonPath("$.message").value("Không tìm thấy vé ZooPass với mã QR hoặc mã đơn này"));
+    }
+
+    @Test
+    void aGroupThatStillOwesItsBalanceCannotEnter() throws Exception {
+        // Deposit paid online, 630.000 đ still to pay in cash at the counter
+        jdbc.update("""
+                UPDATE orders SET order_type = 'GROUP', status = 'CONFIRMED', subtotal = 900000,
+                    total_amount = 900000, paid_amount = 270000
+                WHERE id = ?""", orderId);
+
+        mockMvc.perform(lookup(qr, staffBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEnter").value(false))
+                .andExpect(jsonPath("$.reason").value(containsString("630.000 đ")));
+        scan(qr, 1, "NBK_MAIN", staffBearer)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(containsString("Thu tiền còn lại")));
+
+        // Once the cash is collected the group goes in
+        jdbc.update("UPDATE orders SET status = 'PAID', paid_amount = total_amount WHERE id = ?", orderId);
+        scan(qr, 1, "NBK_MAIN", staffBearer).andExpect(status().isCreated());
+    }
+
+    @Test
+    void theOrderCodeWorksWhenTheQrCannotBeScanned() throws Exception {
+        String orderCode = jdbc.queryForObject("SELECT order_code FROM orders WHERE id = ?", String.class, orderId);
+
+        // Typed by hand, in any case
+        mockMvc.perform(lookup(orderCode.toLowerCase(), staffBearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ticketId").value(ticketId))
+                .andExpect(jsonPath("$.remainingEntries").value(3));
+        scan(" " + orderCode + " ", 2, "NBK_MAIN", staffBearer)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ticket.remainingEntries").value(1));
+
+        // Same rules as the QR: the entries left are shared
+        scan(orderCode, 2, "NBK_MAIN", staffBearer)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value("Vé chỉ còn 1 lượt vào"));
+
+        // A revoked ticket is not found by its order code
+        jdbc.update("UPDATE tickets SET status = 'REVOKED' WHERE id = ?", ticketId);
+        mockMvc.perform(lookup(orderCode, staffBearer)).andExpect(status().isNotFound());
     }
 
     @Test

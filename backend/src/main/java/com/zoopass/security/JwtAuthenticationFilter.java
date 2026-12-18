@@ -28,6 +28,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String MDC_USER = "user";
+    /** Set when the token is valid but the account was deactivated: the entry point then answers 403. */
+    public static final String ACCOUNT_DISABLED_ATTRIBUTE = "zoopass.accountDisabled";
     private static final String BEARER = "Bearer ";
 
     private final JwtService jwtService;
@@ -46,8 +48,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             jwtService.parseUserId(header.substring(BEARER.length()))
                     .flatMap(userRepository::findById)
-                    .filter(User::isActive)
-                    .ifPresent(user -> authenticate(user, request));
+                    .ifPresent(user -> {
+                        if (user.isActive()) {
+                            authenticate(user, request);
+                        } else {
+                            // Stay anonymous (public pages still work); protected ones answer ACCOUNT_DISABLED
+                            request.setAttribute(ACCOUNT_DISABLED_ATTRIBUTE, Boolean.TRUE);
+                        }
+                    });
         }
         try {
             chain.doFilter(request, response);

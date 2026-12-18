@@ -24,6 +24,23 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @Query("SELECT t FROM Ticket t WHERE t.qrToken = :qrToken")
     Optional<Ticket> findByQrTokenForUpdate(@Param("qrToken") String qrToken);
 
+    /**
+     * The QR of an order, found by its order code (case ignored): for the gate, when the visitor reads the
+     * code out instead of showing the QR. Revoked tickets are skipped.
+     */
+    @Query(value = """
+            SELECT t.* FROM tickets t JOIN orders o ON o.id = t.order_id
+            WHERE upper(o.order_code) = upper(:orderCode) AND t.status <> 'REVOKED'
+            ORDER BY t.id DESC LIMIT 1""", nativeQuery = true)
+    Optional<Ticket> findByOrderCode(@Param("orderCode") String orderCode);
+
+    /** Same as {@link #findByOrderCode}, locking the ticket row like {@link #findByQrTokenForUpdate}. */
+    @Query(value = """
+            SELECT t.* FROM tickets t JOIN orders o ON o.id = t.order_id
+            WHERE upper(o.order_code) = upper(:orderCode) AND t.status <> 'REVOKED'
+            ORDER BY t.id DESC LIMIT 1 FOR UPDATE OF t""", nativeQuery = true)
+    Optional<Ticket> findByOrderCodeForUpdate(@Param("orderCode") String orderCode);
+
     /** Locks the ticket row until the transaction ends (serializes e-mail re-sending). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM Ticket t WHERE t.id = :id")

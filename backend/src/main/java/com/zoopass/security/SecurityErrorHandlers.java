@@ -37,6 +37,12 @@ public class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDe
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException ex)
             throws IOException {
+        if (Boolean.TRUE.equals(request.getAttribute(JwtAuthenticationFilter.ACCOUNT_DISABLED_ATTRIBUTE))) {
+            // An admin deactivated this account while it was logged in: say so instead of "please log in"
+            write(request, response, ErrorCode.ACCOUNT_DISABLED,
+                    "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên", ex);
+            return;
+        }
         write(request, response, ErrorCode.UNAUTHORIZED, "Vui lòng đăng nhập để tiếp tục", ex);
     }
 
